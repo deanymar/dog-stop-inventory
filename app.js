@@ -21,7 +21,7 @@
  * profile button (right side, a classic layout: you asked for this [P3-P4]). It is hidden
  * until sign-in succeeds (start() shows it). SOURCE: MDN insertAdjacentHTML.
  */
-document.body.insertAdjacentHTML("afterbegin",'<header><button class="hb noprint" id="hb" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><b>Order Tracker</b><nav id="nav"></nav><a id="badge" href="tasks.html" class="noprint" style="color:inherit;text-decoration:none">Tasks<span class="badge" id="n">0</span></a><div class="pwrap noprint" id="pwrap" style="display:none"><button class="pfb" id="pfb" aria-label="Profile menu" aria-haspopup="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><div class="pmenu" id="pmenu"></div></div></header>');
+document.body.insertAdjacentHTML("afterbegin",'<header><button class="hb noprint" id="hb" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a class="brand" href="index.html" style="color:inherit;text-decoration:none;font-weight:700;font-size:17px">Order Tracker</a><nav id="nav"></nav><a id="badge" href="tasks.html" class="noprint" style="color:inherit;text-decoration:none">Tasks<span class="badge" id="n">0</span></a><div class="pwrap noprint" id="pwrap" style="display:none"><button class="pfb" id="pfb" aria-label="Profile menu" aria-haspopup="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><div class="pmenu" id="pmenu"></div></div></header>');
 /*
  * $ = short for document.querySelector. H = escapes text before it goes into HTML so
  * a name like <b>x</b> cannot inject markup (XSS). [P2]
@@ -156,6 +156,10 @@ async function cascadeSite(id){
  * The nav and the profile menu close each other so only one is open. aria-expanded keeps screen readers informed (MDN ARIA). */
 const closeNav=()=>{$("#nav").classList.remove("open");$("#hb").setAttribute("aria-expanded","false")};
 $("#hb").onclick=e=>{e.stopPropagation();$("#pmenu").classList.remove("open");const o=$("#nav").classList.toggle("open");$("#hb").setAttribute("aria-expanded",o?"true":"false")};
+/* Visibility FALLBACK [Nov 25 2026]: the hamburger is meant to exist only on narrow screens. CSS normally decides that, but when you
+ * uploaded app.js and a stale cached style.css was still being served, the button showed on a desktop. Deciding visibility here as well
+ * means a fresh app.js alone gets it right. matchMedia is the browser's own "is the window narrower than 800px" test (MDN). */
+if(window.matchMedia){const mq=matchMedia("(max-width:800px)"),sync=()=>{$("#hb").hidden=!mq.matches};sync();if(mq.addEventListener)mq.addEventListener("change",sync)}
 $("#pfb").onclick=e=>{e.stopPropagation();closeNav();$("#pmenu").classList.toggle("open")};
 document.addEventListener("click",()=>{$("#pmenu").classList.remove("open");closeNav()});
 /*

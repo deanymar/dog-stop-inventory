@@ -160,10 +160,11 @@ If only the website broke: re-upload the files (GitHub keeps full history under 
 | D30 | P5 | Order history has Export to Excel: a real .xlsx (SheetJS 0.18.5, cdnjs, pinned) with one row per order LINE, real numbers, exactly the filtered rows; falls back to .csv if the library cannot load | You asked for it. One row per line is the shape Excel pivots need |
 | D31 | P5 | Stock alerts: percent used = used since the last delivery / stock right after it; levels 50, 75, 100 (settings `stock_alert_1..3`); each level fires once per delivery cycle per recipient (`stock_alerts_sent`); lower levels skipped when a higher one is crossed at once | You asked for messages at 50%, 60-75% and 100% used up. No per-item par levels to type. The middle level is 75 unless you choose 60-70 |
 | D32 | P5 | Slack numbers are shown rounded DOWN; automatic daily run uses a `CRON_SECRET` header because a schedule has no logged-in admin | You asked for floored numbers (note: floored separately they may not add up by 1) and for automatic messages |
+| D33 | P5 | The app name in the top bar is a link to the dashboard; the hamburger's visibility is decided by both CSS and `matchMedia` in `app.js` | You asked for the link. On Nov 25 a desktop showed the hamburger because a stale cached `style.css` was served with a new `app.js`; deciding in JS too means a fresh `app.js` alone is enough |
 
 ## 9. Testing
 
-**Automated:** `tests/qa.js` (189 checks, simulated browser and fake database) passed on Nov 21 2026 (189 checks: pages, hamburger, accounts, People, usage tracking, learning loop, Send to Slack, export, stock card). It cannot test your real Supabase rules.
+**Automated:** `tests/qa.js` (201 checks, simulated browser and fake database) passed on Nov 21 2026 (201 checks: pages, hamburger, accounts, People, usage tracking, learning loop, Send to Slack, export, stock card, app-name link). It cannot test your real Supabase rules.
 
 **Manual:** use the QA plan (link in section 2). Parts that matter most: Part 7 (alerts) and Part 6 (building the lead-time history). The alert logic was **verified working** on test data: T-004 arrived late (15 days vs baseline 12, 3 over) and T-005 in transit overdue, while Supplier B and a different SKU correctly produced no alert.
 
@@ -171,7 +172,7 @@ Note: QA parts written before Nov 20 assume the old single-page app (`#site-test
 
 ## 10. Operations
 
-- **Change the app:** edit files, upload to GitHub (Add file > Upload files, same names overwrite), wait ~1 minute, hard reload (Cmd+Shift+R).
+- **Change the app:** edit files, upload to GitHub (Add file > Upload files, same names overwrite), wait ~1 minute, hard reload (Cmd+Shift+R). **Upload every changed file, including `style.css` and `app.js` together.** GitHub Pages can serve an old file for up to about 10 minutes, so a new `app.js` can briefly run with an old `style.css` (this is how the hamburger once appeared on a desktop). To check what is really live, open `https://<you>.github.io/<repo>/style.css` in the browser and search the text for `.hb`.
 - **Add a user:** Supabase > Authentication > Users > Add user, then a `profiles` row (role, display name). Site staff also need `site_assignments` rows.
 - **Change the alert grace days:** edit the one row in `app_settings`.
 - **Free Supabase plan:** projects pause after one week of inactivity (shown on the pricing page you saw). Move to a paid plan before real data goes in and confirm backups.

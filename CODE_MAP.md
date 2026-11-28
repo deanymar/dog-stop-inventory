@@ -111,6 +111,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | QR code opens a 404 | Repo or file names changed; label printed from the old version | `sitePath()` in app.js, Pages settings |
 | Dashboard shows $0 | Date range excludes the orders (default last 90 days) | the From/To boxes |
 | Date error on delivery | Arrival before order date (browser and trigger both check) | `sitePage()` and the trigger |
+| Hamburger shows on a desktop, or the app name looks like a plain blue link | Old `style.css` served with a new `app.js` (cache, or `style.css` not uploaded) | open `/style.css` on your site and search for `.hb`; upload it; hard reload |
 | Everything fine locally, old version live | GitHub Pages cache | wait 1-2 minutes, hard reload (Cmd+Shift+R) |
 | Cannot sign in with a new username | Hidden address rejected by Supabase, or wrong `AUTH_DOMAIN`, or the account is turned off | `config.js`, People page |
 | People shows nothing / create fails | `manage-users` not deployed, or the database prompts (PROMPTS.md I) not run | Edge Functions page; `fn()` in people.html |
@@ -125,7 +126,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 
 `#app` page content - `#msg` message bar - `#nav` menu - `#badge`/`#n` Tasks badge - `#hb` hamburger button (phones) - `#pfb`/`#pmenu` profile button and menu - `.xdel` any delete button - `.del` remove a not-yet-saved line - `.ed` / `.ed2` / `.edv` edit buttons (history line / new line / delivery) - `[data-enter]` which button Enter should click - `[data-t]` hover tooltip text - `#sv` Save order (log) - `#sv2` Save order (scan) - `#al` Add line - `#nsa`/`#nka` inline add supplier/SKU - `#hq #hs #hst #hrs` history search, supplier, status, reset.
 
-## 8. Function index (generated Nov 21 2026; line numbers move when code changes)
+## 8. Function index (generated Nov 25 2026; line numbers move when code changes)
 
 | File | Line | Name | Kind |
 |---|---|---|---|
@@ -144,23 +145,23 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` | 119 | `logUse()` | function |
 | `app.js` | 131 | `cascadeSite()` | function |
 | `app.js` | 157 | `closeNav` | value/arrow function |
-| `app.js` | 177 | `msg()` | function |
-| `app.js` | 186 | `nice()` | function |
-| `app.js` | 198 | `Q()` | function |
-| `app.js` | 203 | `W()` | function |
-| `app.js` | 210 | `UNITS` | value/arrow function |
-| `app.js` | 215 | `EDIT` | value/arrow function |
-| `app.js` | 216 | `TRASH` | value/arrow function |
-| `app.js` | 222 | `sitePath()` | function |
-| `app.js` | 230 | `ask()` | function |
-| `app.js` | 245 | `loadData()` | function |
-| `app.js` | 252 | `PAGE` | value/arrow function |
-| `app.js` | 256 | `refresh()` | function |
-| `app.js` | 260 | `badge()` | function |
-| `app.js` | 272 | `toEmail()` | function |
-| `app.js` | 273 | `login()` | function |
-| `app.js` | 287 | `NAV` | value/arrow function |
-| `app.js` | 293 | `start()` | function |
+| `app.js` | 181 | `msg()` | function |
+| `app.js` | 190 | `nice()` | function |
+| `app.js` | 202 | `Q()` | function |
+| `app.js` | 207 | `W()` | function |
+| `app.js` | 214 | `UNITS` | value/arrow function |
+| `app.js` | 219 | `EDIT` | value/arrow function |
+| `app.js` | 220 | `TRASH` | value/arrow function |
+| `app.js` | 226 | `sitePath()` | function |
+| `app.js` | 234 | `ask()` | function |
+| `app.js` | 249 | `loadData()` | function |
+| `app.js` | 256 | `PAGE` | value/arrow function |
+| `app.js` | 260 | `refresh()` | function |
+| `app.js` | 264 | `badge()` | function |
+| `app.js` | 276 | `toEmail()` | function |
+| `app.js` | 277 | `login()` | function |
+| `app.js` | 291 | `NAV` | value/arrow function |
+| `app.js` | 297 | `start()` | function |
 | `index.html` | 28 | `dash()` | function |
 | `index.html` | 38 | `line()` | function |
 | `index.html` | 49 | `draw()` | function |

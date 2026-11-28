@@ -11,7 +11,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 /* Top bar: sticky so the menu and profile stay reachable on long pages. */
 header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-header b{font-size:17px}nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+header .brand{font-size:17px;font-weight:700;color:var(--ink);text-decoration:none}   /* the app name is a link to the dashboard (Nov 25) */nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}
 nav a{padding:6px 10px;border-radius:6px;color:var(--ink);text-decoration:none}
 nav a:hover,nav a.on{background:var(--bg)}
 main{max-width:980px;margin:0 auto;padding:16px}
@@ -46,6 +46,15 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 #tip{position:fixed;display:none;background:var(--ink);color:var(--bg);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;z-index:20}
 .hit{cursor:pointer}.ed,.ed2,.edv{padding:2px 6px;min-height:0;border:none;background:none;color:var(--a)}.del,.xdel{padding:2px 6px;min-height:0;border:none;background:none;color:var(--d)}
 /* Profile button and dropdown on the RIGHT of the bar (moved from the left on request, Nov 20). */
+/* Hamburger (Nov 21): hidden on wide screens; under 800px the links become a dropdown under the bar. The bar stays on ONE
+ * line (no wrapping) so the Tasks badge and profile icon stay at the right edge. header is position:sticky, so the absolutely
+ * placed dropdown is positioned against it. 800px = roughly where seven links stop fitting on one line. */
+.hb{display:none;width:36px;height:36px;padding:0;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px}
+@media(max-width:800px){
+header{flex-wrap:nowrap;gap:8px}header .brand{flex:1;font-size:16px;white-space:nowrap}
+.hb{display:flex}nav{display:none;position:absolute;left:0;right:0;top:100%;flex-direction:column;gap:0;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.18)}
+nav.open{display:flex}nav a{padding:13px 12px;font-size:16px;border-radius:6px}
+}
 .pwrap{position:relative}.pfb{border-radius:50%;width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center}
 .pmenu{display:none;position:absolute;right:0;top:44px;min-width:200px;max-width:260px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);z-index:30}
 .pmenu.open{display:block}.pmenu a,.pmenu .pn{display:block;padding:8px 10px;border-radius:6px;color:var(--ink);text-decoration:none}
