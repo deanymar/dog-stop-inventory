@@ -2,7 +2,7 @@
  * tests/qa.js - AUTOMATED SMOKE TESTS for Order Tracker. [P4, ~Nov 20 2026]
  * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
  * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
- * receipt page maths. 201 checks. It never touches your real database.
+ * receipt page maths. 202 checks. It never touches your real database.
  * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
  * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
  * the PAGES behave; it cannot prove your Supabase setup. Use the manual QA plan for that.
@@ -45,7 +45,7 @@ html=html.replace(/<script src="https:\/\/cdn\.jsdelivr[^"]*"><\/script>/,()=>'<
 .replace('<script src="config.js"></script>',()=>'<script>'+fs.readFileSync(root+'config.js','utf8')+'</script>')
 .replace('<script src="app.js"></script>',()=>'<script>'+fs.readFileSync(root+'app.js','utf8')+'</script>');
 const dom=new JSDOM(html,{url:'https://example.test/dog-stop-inventory/'+file+(search||''),runScripts:'dangerously',pretendToBeVisual:true,
-beforeParse(w){w.__NARROW=!!narrow;w.matchMedia=function(){return{matches:!!w.__NARROW,addEventListener:function(){},addListener:function(){}}};w.__errors=[];w.addEventListener('error',e=>w.__errors.push(String(e.message)));w.confirm=()=>{w.__errors.push('confirm() was called');return true};
+beforeParse(w){w.__NARROW=!!narrow;w.Element.prototype.getBoundingClientRect=function(){var p=this.parentElement,i=(p&&p.id==='nav')?Array.prototype.indexOf.call(p.children,this):0;return{top:(w.__NARROW&&i>3)?100:0,left:0,right:0,bottom:0,width:0,height:0}};w.__errors=[];w.addEventListener('error',e=>w.__errors.push(String(e.message)));w.confirm=()=>{w.__errors.push('confirm() was called');return true};
 w.Element.prototype.scrollIntoView=function(){};Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async()=>{}}})}});
 await sleep(150);const w=dom.window;w.q=s=>w.document.querySelector(s);w.qa=s=>[...w.document.querySelectorAll(s)];
 w.set=(el,v)=>{el.value=v;el.dispatchEvent(new w.Event('input',{bubbles:true}));el.dispatchEvent(new w.Event('change',{bubbles:true}))};
@@ -72,7 +72,7 @@ await T('hamburger',async()=>{const w=await page('index.html');const nav=w.q('#n
  w.q('#hb').click();w.q('#pfb').click();ok('opening the profile menu closes the nav (only one open)',!nav.classList.contains('open')&&w.q('#pmenu').classList.contains('open'));
  w.q('#hb').click();ok('opening the nav closes the profile menu',nav.classList.contains('open')&&!w.q('#pmenu').classList.contains('open'));
  for(const f of ['log','history','tasks','sites','setup','account','scan']){const x=await page(f+'.html');ok(f+'.html has the hamburger',!!x.q('#hb'))}
- const css=fs.readFileSync(root+'style.css','utf8');ok('CSS shows the hamburger under 800px',/@media\(max-width:800px\)[\s\S]*\.hb\{display:flex\}/.test(css))});
+ const css=fs.readFileSync(root+'style.css','utf8');ok('CSS shows the hamburger only inside header.compact',/header\.compact \.hb\{display:flex\}/.test(css)&&!/max-width:800px/.test(css))});
 await T('accounts',async()=>{
  const w=await page('index.html',{__nosession:true});w.set(w.q('#em'),'Maria');w.set(w.q('#pw'),'secret12');w.q('#in').click();await sleep(60);
  ok('username Maria signs in as maria@staff.dogstop.invalid',w.calls().some(x=>x.t==='auth'&&x.op==='signIn'&&x.p.email==='maria@staff.dogstop.invalid'),JSON.stringify(w.calls().filter(x=>x.t==='auth')));
@@ -151,7 +151,7 @@ await T('brand and hamburger visibility',async()=>{
  const w=await page('index.html');const b=w.q('header .brand');
  ok('the app name is a link to the dashboard',!!b&&b.tagName==='A'&&b.getAttribute('href')==='index.html'&&/Order Tracker/.test(b.textContent));
  ok('on a wide screen the hamburger is hidden',w.q('#hb').hidden===true);
- const n=await page('index.html',{},'',true);ok('on a narrow screen the hamburger is shown',n.q('#hb').hidden===false);
+ const n=await page('index.html',{},'',true);ok('when the links do not fit (wrapped) the header turns compact and the hamburger shows',n.q('#hb').hidden===false&&n.q('header').classList.contains('compact'));ok('when the links fit, the header is not compact',!w.q('header').classList.contains('compact'));
  for(const f of ['log','history','tasks','sites','setup','account','scan','people']){const x=await page(f+'.html');ok(f+'.html: app name links home and hamburger hidden on wide screens',x.q('header .brand')&&x.q('header .brand').getAttribute('href')==='index.html'&&x.q('#hb').hidden===true)}
  const css=fs.readFileSync(root+'style.css','utf8');ok('CSS also hides the hamburger by default and styles the brand link',/\.hb\{display:none/.test(css)&&/header \.brand\{/.test(css))});
 await T('staff gate',async()=>{const w=await page('index.html',{profiles:[{user_id:'u1',role:'site_staff',display_name:'S'}]});ok('site_staff is kept off the dashboard',w.q('#app').textContent.trim()==='')});

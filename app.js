@@ -21,7 +21,7 @@
  * profile button (right side, a classic layout: you asked for this [P3-P4]). It is hidden
  * until sign-in succeeds (start() shows it). SOURCE: MDN insertAdjacentHTML.
  */
-document.body.insertAdjacentHTML("afterbegin",'<header><button class="hb noprint" id="hb" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a class="brand" href="index.html" style="color:inherit;text-decoration:none;font-weight:700;font-size:17px">Order Tracker</a><nav id="nav"></nav><a id="badge" href="tasks.html" class="noprint" style="color:inherit;text-decoration:none">Tasks<span class="badge" id="n">0</span></a><div class="pwrap noprint" id="pwrap" style="display:none"><button class="pfb" id="pfb" aria-label="Profile menu" aria-haspopup="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><div class="pmenu" id="pmenu"></div></div></header>');
+document.body.insertAdjacentHTML("afterbegin",'<header><button class="hb noprint" id="hb" hidden aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><a class="brand" href="index.html" style="color:inherit;text-decoration:none;font-weight:700;font-size:17px">Order Tracker</a><nav id="nav"></nav><a id="badge" href="tasks.html" class="noprint" style="color:inherit;text-decoration:none">Tasks<span class="badge" id="n">0</span></a><div class="pwrap noprint" id="pwrap" style="display:none"><button class="pfb" id="pfb" aria-label="Profile menu" aria-haspopup="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button><div class="pmenu" id="pmenu"></div></div></header>');
 /*
  * $ = short for document.querySelector. H = escapes text before it goes into HTML so
  * a name like <b>x</b> cannot inject markup (XSS). [P2]
@@ -156,10 +156,26 @@ async function cascadeSite(id){
  * The nav and the profile menu close each other so only one is open. aria-expanded keeps screen readers informed (MDN ARIA). */
 const closeNav=()=>{$("#nav").classList.remove("open");$("#hb").setAttribute("aria-expanded","false")};
 $("#hb").onclick=e=>{e.stopPropagation();$("#pmenu").classList.remove("open");const o=$("#nav").classList.toggle("open");$("#hb").setAttribute("aria-expanded",o?"true":"false")};
-/* Visibility FALLBACK [Nov 25 2026]: the hamburger is meant to exist only on narrow screens. CSS normally decides that, but when you
- * uploaded app.js and a stale cached style.css was still being served, the button showed on a desktop. Deciding visibility here as well
- * means a fresh app.js alone gets it right. matchMedia is the browser's own "is the window narrower than 800px" test (MDN). */
-if(window.matchMedia){const mq=matchMedia("(max-width:800px)"),sync=()=>{$("#hb").hidden=!mq.matches};sync();if(mq.addEventListener)mq.addEventListener("change",sync)}
+/*
+ * fitNav(): show the hamburger ONLY when the menu links genuinely do not fit on one line. [Nov 25 2026]
+ * History: the first version switched at a fixed width (800px). On your computer the window was narrower than that in CSS pixels
+ * (a Mac's browser zoom and window size count), so the hamburger showed even though all the links fit. A fixed number cannot know
+ * your screen, zoom or how many links you have (admins also get People), so this MEASURES instead: it lays the links out normally,
+ * and if any link wrapped onto a second line, or the bar grew tall, it adds class "compact" to the header (CSS then collapses the links
+ * into the hamburger dropdown). Otherwise the hamburger stays hidden. It re-checks when the window is resized, when fonts finish loading,
+ * and after sign-in builds the menu. SOURCE: MDN getBoundingClientRect and the resize event.
+ */
+function fitNav(){
+  const h=document.querySelector("header"),nav=$("#nav"),hb=$("#hb");
+  h.classList.remove("compact");closeNav();
+  const links=Array.prototype.slice.call(nav.children);
+  if(!links.length){hb.hidden=true;return}
+  const t0=links[0].getBoundingClientRect().top;
+  const wrapped=links.some(l=>l.getBoundingClientRect().top>t0+4)||h.offsetHeight>72;
+  h.classList.toggle("compact",wrapped);hb.hidden=!wrapped;
+}
+let fitT;addEventListener("resize",()=>{clearTimeout(fitT);fitT=setTimeout(fitNav,120)});
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if($("#nav").children.length)fitNav()});
 $("#pfb").onclick=e=>{e.stopPropagation();closeNav();$("#pmenu").classList.toggle("open")};
 document.addEventListener("click",()=>{$("#pmenu").classList.remove("open");closeNav()});
 /*
@@ -315,5 +331,6 @@ async function start(page,fn){
   $("#pmenu").innerHTML=`<div class="pn">${H(S.me.name||S.me.id)}</div><a href="account.html">Account</a><a href="#" id="out">Sign out</a>`;
   $("#pwrap").style.display="block";
   $("#out").onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.href="index.html"};
+  fitNav();   /* menu and profile button now exist: decide hamburger or full links */
   await loadData();badge();fn();
 }

@@ -46,15 +46,14 @@ th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
 #tip{position:fixed;display:none;background:var(--ink);color:var(--bg);padding:4px 8px;border-radius:6px;font-size:12px;pointer-events:none;z-index:20}
 .hit{cursor:pointer}.ed,.ed2,.edv{padding:2px 6px;min-height:0;border:none;background:none;color:var(--a)}.del,.xdel{padding:2px 6px;min-height:0;border:none;background:none;color:var(--d)}
 /* Profile button and dropdown on the RIGHT of the bar (moved from the left on request, Nov 20). */
-/* Hamburger (Nov 21): hidden on wide screens; under 800px the links become a dropdown under the bar. The bar stays on ONE
- * line (no wrapping) so the Tasks badge and profile icon stay at the right edge. header is position:sticky, so the absolutely
- * placed dropdown is positioned against it. 800px = roughly where seven links stop fitting on one line. */
+/* Hamburger (Nov 21, reworked Nov 25): hidden by default. app.js (fitNav) adds class "compact" to the header ONLY when the links do not fit
+ * on one line; then the links collapse into the dropdown below. The bar stays on ONE line when compact so the Tasks badge and profile icon
+ * stay at the right edge. header is position:sticky, so the absolutely placed dropdown is positioned against it. */
 .hb{display:none;width:36px;height:36px;padding:0;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:8px}
-@media(max-width:800px){
-header{flex-wrap:nowrap;gap:8px}header .brand{flex:1;font-size:16px;white-space:nowrap}
-.hb{display:flex}nav{display:none;position:absolute;left:0;right:0;top:100%;flex-direction:column;gap:0;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.18)}
-nav.open{display:flex}nav a{padding:13px 12px;font-size:16px;border-radius:6px}
-}
+header.compact{flex-wrap:nowrap;gap:8px}header.compact .brand{flex:1;font-size:16px;white-space:nowrap}
+header.compact .hb{display:flex}
+header.compact nav{display:none;position:absolute;left:0;right:0;top:100%;flex-direction:column;gap:0;padding:6px 8px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.18)}
+header.compact nav.open{display:flex}header.compact nav a{padding:13px 12px;font-size:16px;border-radius:6px}
 .pwrap{position:relative}.pfb{border-radius:50%;width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center}
 .pmenu{display:none;position:absolute;right:0;top:44px;min-width:200px;max-width:260px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px;box-shadow:0 6px 20px rgba(0,0,0,.15);z-index:30}
 .pmenu.open{display:block}.pmenu a,.pmenu .pn{display:block;padding:8px 10px;border-radius:6px;color:var(--ink);text-decoration:none}

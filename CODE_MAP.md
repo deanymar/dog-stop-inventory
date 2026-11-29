@@ -26,7 +26,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Concern | Where |
 |---|---|
 | Supabase URL and key | `config.js` |
-| Top bar, menu links, hamburger (phones), Tasks badge, profile menu | `app.js` (injected HTML at the top; `closeNav`, `#hb` handler; `NAV` list; `start()`) and the `@media(max-width:800px)` block in `style.css` |
+| Top bar, menu links, hamburger (phones), Tasks badge, profile menu | `app.js` (injected HTML at the top; `closeNav`, `#hb` handler, `fitNav()`; `NAV` list; `start()`) and the `header.compact` rules in `style.css` |
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
 | Username sign-in | `app.js`: `toEmail()`, `login()`; domain in `config.js` `AUTH_DOMAIN` |
 | Turned-off accounts, role gate, admin-only People | `app.js`: `start()` |
@@ -111,7 +111,8 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | QR code opens a 404 | Repo or file names changed; label printed from the old version | `sitePath()` in app.js, Pages settings |
 | Dashboard shows $0 | Date range excludes the orders (default last 90 days) | the From/To boxes |
 | Date error on delivery | Arrival before order date (browser and trigger both check) | `sitePage()` and the trigger |
-| Hamburger shows on a desktop, or the app name looks like a plain blue link | Old `style.css` served with a new `app.js` (cache, or `style.css` not uploaded) | open `/style.css` on your site and search for `.hb`; upload it; hard reload |
+| Hamburger shows on a desktop | Your window is narrower than the links need (browser zoom counts), OR an old `style.css` is being served with a new `app.js`. Try zooming out (Cmd and minus) or widening the window; if links then fit but the button stays, open `/style.css` on your site and search for `header.compact` | `fitNav()` in `app.js`; `header.compact` rules in `style.css` |
+| App name looks like a plain blue link | Old `style.css` served | open `/style.css`, search for `header .brand`; upload it; hard reload |
 | Everything fine locally, old version live | GitHub Pages cache | wait 1-2 minutes, hard reload (Cmd+Shift+R) |
 | Cannot sign in with a new username | Hidden address rejected by Supabase, or wrong `AUTH_DOMAIN`, or the account is turned off | `config.js`, People page |
 | People shows nothing / create fails | `manage-users` not deployed, or the database prompts (PROMPTS.md I) not run | Edge Functions page; `fn()` in people.html |
@@ -145,23 +146,24 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` | 119 | `logUse()` | function |
 | `app.js` | 131 | `cascadeSite()` | function |
 | `app.js` | 157 | `closeNav` | value/arrow function |
-| `app.js` | 181 | `msg()` | function |
-| `app.js` | 190 | `nice()` | function |
-| `app.js` | 202 | `Q()` | function |
-| `app.js` | 207 | `W()` | function |
-| `app.js` | 214 | `UNITS` | value/arrow function |
-| `app.js` | 219 | `EDIT` | value/arrow function |
-| `app.js` | 220 | `TRASH` | value/arrow function |
-| `app.js` | 226 | `sitePath()` | function |
-| `app.js` | 234 | `ask()` | function |
-| `app.js` | 249 | `loadData()` | function |
-| `app.js` | 256 | `PAGE` | value/arrow function |
-| `app.js` | 260 | `refresh()` | function |
-| `app.js` | 264 | `badge()` | function |
-| `app.js` | 276 | `toEmail()` | function |
-| `app.js` | 277 | `login()` | function |
-| `app.js` | 291 | `NAV` | value/arrow function |
-| `app.js` | 297 | `start()` | function |
+| `app.js` | 168 | `fitNav()` | function |
+| `app.js` | 197 | `msg()` | function |
+| `app.js` | 206 | `nice()` | function |
+| `app.js` | 218 | `Q()` | function |
+| `app.js` | 223 | `W()` | function |
+| `app.js` | 230 | `UNITS` | value/arrow function |
+| `app.js` | 235 | `EDIT` | value/arrow function |
+| `app.js` | 236 | `TRASH` | value/arrow function |
+| `app.js` | 242 | `sitePath()` | function |
+| `app.js` | 250 | `ask()` | function |
+| `app.js` | 265 | `loadData()` | function |
+| `app.js` | 272 | `PAGE` | value/arrow function |
+| `app.js` | 276 | `refresh()` | function |
+| `app.js` | 280 | `badge()` | function |
+| `app.js` | 292 | `toEmail()` | function |
+| `app.js` | 293 | `login()` | function |
+| `app.js` | 307 | `NAV` | value/arrow function |
+| `app.js` | 313 | `start()` | function |
 | `index.html` | 28 | `dash()` | function |
 | `index.html` | 38 | `line()` | function |
 | `index.html` | 49 | `draw()` | function |
