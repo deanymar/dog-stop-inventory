@@ -1,0 +1,123 @@
+<!doctype html>
+<!--
+  FILE: people.html = PEOPLE (admin only). Everyone who can sign in: add, edit, reset a password, turn an account off.
+  [P5, Nov 21 2026 first version; Nov 25 2026 redesigned with summary tiles, search and filters, avatars, tenure and last sign-in]
+  Reads: profiles, site_assignments. Writes: profiles (edit), site_assignments, and calls the Edge Function "manage-users" for the three
+  things the browser must never do itself: create a login, reset a password, turn a login off.
+  Loads: supabase-js (CDN), config.js, app.js, then the script below. See README.md and CODE_MAP.md.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>People · Order Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="msg"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+/*
+ * DESIGN [P5]: one list, one form used for both Add and Edit. Creative additions on Nov 25 (you said take liberties):
+ *   - summary tiles (people, admins, site staff, turned off, never signed in) so problems are visible at a glance;
+ *   - an access-level guide so nobody has to remember what Purchaser means;
+ *   - search plus Access and Status filters (done in the browser on the rows already loaded);
+ *   - avatar initials, tenure ("2 years, 3 months") and "last sign-in 5 days ago" instead of raw dates; people inactive for 30+ days show in amber;
+ *   - the username is suggested from the name (first.last) until you type your own; the Position box suggests common positions.
+ * WHY a Supabase Edge Function for create/reset/turn-off: those need the project's ADMIN key, which must never be in a browser file.
+ * The function holds it as a protected secret and first checks that the caller is an active admin. Editing names, position, hire date,
+ * access level and site assignments is an ordinary table update that Row Level Security already limits to admins.
+ * PASSWORDS: the admin never types one. The page makes a random temporary password, the function sets it, and the page shows it ONCE.
+ * TURN OFF instead of delete: orders and deliveries record who made them. You cannot turn yourself off or remove your own admin access.
+ * Site assignments matter only for "site staff": the database lets them see only the sites ticked here.
+ */
+const ACC={admin:"Admin",purchaser:"Purchaser",site_staff:"Site staff"};
+const ACCHELP={admin:"Everything, including this People page and all settings.",purchaser:"Logs and edits orders, receives deliveries, manages suppliers and SKUs.",site_staff:"Only the sites they are assigned to: stock, usage and deliveries."};
+const KEY='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>';
+let EDITING=null,PR=[],AG=[];   /* EDITING = user_id being edited (null = adding); PR = profiles; AG = site assignments */
+const tempPw=()=>{const a="abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789",r=new Uint32Array(10);crypto.getRandomValues(r);return Array.from(r).map(n=>a[n%a.length]).join("")};
+const pname=p=>((p.first_name||"")+" "+(p.last_name||"")).trim()||p.display_name||String(p.user_id);
+/* fn(): call the Edge Function and turn any failure into a plain message. A non-2xx reply arrives as an error whose body holds {error:"..."}. */
+async function fn(action,body){
+  const{data,error}=await sb.functions.invoke("manage-users",{body:Object.assign({action},body)});
+  if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(e){}msg(m,1);return null}
+  if(data&&data.error){msg(data.error,1);return null}
+  return data||{};
+}
+async function peoplePage(){
+  PR=await Q(sb.from("profiles").select("*").order("last_name"))||[];
+  const ag=await sb.from("site_assignments").select("user_id,site_id");   /* may not exist yet; then nobody has assignments */
+  AG=ag.error?[]:(ag.data||[]);
+  const positions=Array.from(new Set(["Groomer","Bather","Kennel attendant","Front desk","Manager","Owner"].concat(PR.map(p=>p.position).filter(Boolean))));
+  $("#app").innerHTML=I("Everyone who can sign in. Add people, change their details or access level, reset a password, or turn an account off. Only admins see this page.")+
+  `<div class="tiles" id="pt"></div>
+  <div class="card"><h2>What each access level can do</h2><table>${Object.keys(ACC).map(k=>`<tr><td style="width:130px"><span class="pill ${k==="admin"?"adm":""}">${ACC[k]}</span></td><td class="m">${ACCHELP[k]}</td></tr>`).join("")}</table></div>
+  <div class="card"><div class="bar" style="margin:0 0 10px"><input id="pq" placeholder="Search name, username or position"><select id="pac"><option value="">All access levels</option>${Object.keys(ACC).map(k=>`<option value="${k}">${ACC[k]}</option>`).join("")}</select><select id="pst"><option value="">Active and off</option><option value="on">Active only</option><option value="off">Turned off only</option></select></div><div id="plist" style="overflow-x:auto"></div></div>
+  <div class="card"><h2 id="ft">Add a person</h2><div class="g" data-enter="#psv"><label>First name<input id="pf"></label><label>Last name<input id="pl"></label><label>Username (they sign in with this)<input id="pu" autocapitalize="none"></label><label>Position<input id="pp" list="pos"></label><label>Employment date<input type="date" id="pd"></label><label>Access level<select id="pa"><option value="admin">Admin (everything)</option><option value="purchaser">Purchaser (logs orders, edits data)</option><option value="site_staff" selected>Site staff (their own sites only)</option></select></label></div>
+  <datalist id="pos">${positions.map(x=>`<option value="${H(x)}">`).join("")}</datalist>
+  <div id="psw" style="margin-top:10px"><p class="m">Sites this person may use:</p>${S.sites.length?S.sites.map(s=>`<label class="rd"><input type="checkbox" class="sc" value="${s.site_id}"> ${H(s.name)}</label>`).join(""):'<p class="m">No sites yet. Add them on the Sites page.</p>'}</div>
+  <p><button class="pri" id="psv">Add person</button> <button id="pcn" style="display:none">Cancel</button></p></div>`;
+  const sw=()=>{$("#psw").style.display=$("#pa").value==="site_staff"?"block":"none"};$("#pa").onchange=sw;sw();
+  const reset=()=>{EDITING=null;peoplePage()};
+  const saveAsg=async(uid,role)=>{if(role!=="site_staff")return;const ids=Array.from(document.querySelectorAll(".sc:checked")).map(x=>+x.value);
+    const d=await sb.from("site_assignments").delete().eq("user_id",uid);if(d.error){msg(nice(d.error),1);return}
+    if(ids.length){const i=await sb.from("site_assignments").insert(ids.map(s=>({user_id:uid,site_id:s})));if(i.error)msg(nice(i.error),1)}};
+  /* username suggestion: first.last until the admin types their own */
+  let uTouched=false;$("#pu").oninput=()=>{uTouched=true};
+  const sug=()=>{if(EDITING||uTouched)return;const cl=v=>v.trim().toLowerCase().replace(/[^a-z0-9]/g,""),f=cl($("#pf").value),l=cl($("#pl").value);$("#pu").value=f&&l?f+"."+l:f};
+  $("#pf").oninput=sug;$("#pl").oninput=sug;
+  $("#pcn").onclick=reset;
+
+  /* ---- the list: tiles, rows and their buttons, redrawn whenever a filter changes ---- */
+  const drawList=()=>{
+    const q=$("#pq").value.trim().toLowerCase(),ac=$("#pac").value,st=$("#pst").value;
+    const act=PR.filter(p=>p.is_active!==false);
+    $("#pt").innerHTML=[["People",PR.length],["Admins",act.filter(p=>p.role==="admin").length],["Site staff",act.filter(p=>p.role==="site_staff").length],["Turned off",PR.length-act.length],["Never signed in",act.filter(p=>!p.last_login).length]].map(x=>`<div><span>${x[0]}</span><b>${x[1]}</b></div>`).join("");
+    const f=PR.filter(p=>(!q||(pname(p)+" "+(p.username||"")+" "+(p.position||"")).toLowerCase().includes(q))&&(!ac||p.role===ac)&&(!st||(st==="on")===(p.is_active!==false)));
+    const old=p=>p.last_login&&(Date.now()-new Date(p.last_login))>30*864e5&&p.is_active!==false;
+    $("#plist").innerHTML=f.length?`<table><tr><th>Person</th><th>Username</th><th>Access</th><th>Employed</th><th>Last sign-in</th><th>Status</th><th></th></tr>${f.map(p=>`<tr class="${p.is_active===false?"m":""}"><td><div style="display:flex;gap:10px;align-items:center"><span class="av">${H(ini(pname(p)))}</span><div><b>${H(pname(p))}</b><div class="m">${H(p.position||"")}</div></div></div></td><td>${H(p.username||"")}</td><td><span class="pill ${p.role==="admin"?"adm":""}">${H(ACC[p.role]||p.role||"")}</span></td><td>${H(tenure(p.employment_date))}<div class="m">${H(p.employment_date||"")}</div></td><td${old(p)?' style="color:var(--w)"':""}>${ago(p.last_login)}</td><td><span class="pill ${p.is_active===false?"off":"on"}">${p.is_active===false?"Off":"Active"}</span></td><td style="white-space:nowrap"><button class="edp" data-u="${p.user_id}" title="Edit" aria-label="Edit">${EDIT}</button><button class="rpw" data-u="${p.user_id}" title="Reset password" aria-label="Reset password">${KEY}</button><button class="tg" data-u="${p.user_id}">${p.is_active===false?"Turn on":"Turn off"}</button></td></tr>`).join("")}</table>`:'<p class="m">Nobody matches. Clear the search or filters.</p>';
+    document.querySelectorAll(".edp").forEach(b=>b.onclick=()=>{
+      const p=PR.find(x=>x.user_id===b.dataset.u);EDITING=p.user_id;uTouched=true;
+      $("#ft").textContent="Edit "+pname(p);$("#pf").value=p.first_name||"";$("#pl").value=p.last_name||"";$("#pu").value=p.username||"";$("#pu").disabled=true;
+      $("#pp").value=p.position||"";$("#pd").value=p.employment_date||"";$("#pa").value=p.role||"site_staff";sw();
+      document.querySelectorAll(".sc").forEach(c=>{c.checked=AG.some(x=>x.user_id===p.user_id&&String(x.site_id)===c.value)});
+      $("#psv").textContent="Save changes";$("#pcn").style.display="inline-block";$("#ft").scrollIntoView({behavior:"smooth"})});
+    document.querySelectorAll(".rpw").forEach(b=>b.onclick=async()=>{
+      const p=PR.find(x=>x.user_id===b.dataset.u);
+      if(!await ask("Reset the password for "+pname(p)+"?","A new temporary password is made and shown once. Their old password stops working.",{ok:"Reset"}))return;
+      const pw=tempPw(),r=await fn("reset_password",{user_id:p.user_id,password:pw});
+      if(r)await ask("Password reset","Username: "+(p.username||"")+"\nTemporary password: "+pw+"\n\nGive them this and ask them to change it on their Account page.",{info:true,ok:"Done"})});
+    document.querySelectorAll(".tg").forEach(b=>b.onclick=async()=>{
+      const p=PR.find(x=>x.user_id===b.dataset.u),on=p.is_active===false;
+      if(!on&&p.user_id===S.me.id)return msg("You can't turn off your own account.",1);
+      if(!await ask((on?"Turn on ":"Turn off ")+pname(p)+"?",on?"They will be able to sign in again.":"They will be signed out and unable to sign in. Their history stays.",{ok:on?"Turn on":"Turn off"}))return;
+      const r=await fn("set_active",{user_id:p.user_id,active:on});if(r){msg(pname(p)+(on?" is on.":" is off."));await peoplePage()}});
+  };
+  ["#pq"].forEach(i=>$(i).oninput=drawList);["#pac","#pst"].forEach(i=>$(i).onchange=drawList);
+  drawList();
+
+  $("#psv").onclick=async()=>{
+    const f=$("#pf").value.trim(),l=$("#pl").value.trim(),u=$("#pu").value.trim().toLowerCase(),role=$("#pa").value,pos=$("#pp").value.trim(),d=$("#pd").value||null;
+    if(!f||!l)return msg("Enter a first and last name.",1);
+    if(EDITING){
+      if(EDITING===S.me.id&&role!=="admin")return msg("You can't remove your own admin access.",1);
+      $("#psv").disabled=true;
+      const ok=await D(sb.from("profiles").update({first_name:f,last_name:l,display_name:f+" "+l,position:pos,employment_date:d,role}).eq("user_id",EDITING),{},"Nothing was changed. You may not have permission to edit this.");
+      if(!ok){$("#psv").disabled=false;return}
+      await saveAsg(EDITING,role);msg("Saved.");reset();return}
+    if(!/^[a-z0-9._-]{3,20}$/.test(u))return msg("Username: 3 to 20 letters, numbers, dots, dashes or underscores.",1);
+    $("#psv").disabled=true;const pw=tempPw();
+    const r=await fn("create",{email:toEmail(u),username:u,password:pw,first_name:f,last_name:l,position:pos,employment_date:d,role});
+    if(!r){$("#psv").disabled=false;return}
+    await saveAsg(r.user_id,role);
+    await ask("Account created","Username: "+u+"\nTemporary password: "+pw+"\n\nGive them both and ask them to change the password on their Account page.",{info:true,ok:"Done"});
+    reset();
+  };
+}
+start("people",peoplePage);
+</script>
+</body>
+</html>

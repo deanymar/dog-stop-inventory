@@ -108,6 +108,25 @@ function bindDel(){document.querySelectorAll(".xdel").forEach(b=>b.onclick=async
   if(ok){msg(n+" deleted.");await refresh()}
 })}
 /*
+ * IDLE SIGN-OUT [P5, Nov 25 2026]: part of the security work you asked for. If nothing is touched for CONFIG.IDLE_MINUTES (default 60),
+ * the person is signed out and sent to the sign-in page with a note. Activity = mouse, keys, touch, scroll, click. Checked every 30 seconds.
+ * It only runs once someone is signed in (S.me is set by start()). LIMIT: this is a browser timer, so it protects an unattended screen,
+ * not a stolen password; Row Level Security and (planned) two-step verification do that. idleExpired(now) is separate so it can be tested.
+ */
+let lastActive=Date.now();
+["mousemove","keydown","click","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{lastActive=Date.now()},{passive:true}));
+function idleExpired(now){const m=CONFIG.IDLE_MINUTES===undefined?60:CONFIG.IDLE_MINUTES;return m>0&&(now||Date.now())-lastActive>m*60000}
+setInterval(async()=>{if(!S.me||!S.me.id)return;if(idleExpired()){await sb.auth.signOut();location.href="index.html?idle=1"}},30000);
+/*
+ * PEOPLE HELPERS [P5, Nov 25 2026] used by people.html and account.html.
+ * ago(ts): "today", "yesterday", "12 days ago", "5 months ago", or "never" - friendlier than a raw timestamp and it makes a
+ * person who has never signed in stand out. tenure(date): "2 years, 3 months" since the employment date. ini(name): initials for
+ * the round avatar (no photos are stored, so nothing personal beyond the name is shown). All three are plain date maths, no library.
+ */
+function ago(ts){if(!ts)return"never";const d=Math.floor((Date.now()-new Date(ts))/864e5);if(d<=0)return"today";if(d===1)return"yesterday";if(d<45)return d+" days ago";if(d<700)return Math.round(d/30)+" months ago";return Math.round(d/365)+" years ago"}
+function tenure(dt){if(!dt)return"";const a=new Date(dt),n=new Date();let m=(n.getFullYear()-a.getFullYear())*12+n.getMonth()-a.getMonth();if(n.getDate()<a.getDate())m--;if(m<1)return"just started";const y=Math.floor(m/12),r=m%12;return(y?y+" year"+(y===1?"":"s"):"")+(y&&r?", ":"")+(r?r+" month"+(r===1?"":"s"):"")}
+function ini(n){const p=String(n||"?").trim().split(/\s+/);return((p[0]||"?")[0]+(p.length>1?p[p.length-1][0]:"")).toUpperCase()}
+/*
  * logUse(event, extra): quietly record an AI-related event in the ai_usage_log table. [P5, ~Nov 21 2026]
  * WHY: you asked to track the prompts used in the app. Today the receipt scanner runs on claude.ai by copy and paste, so the
  * app can only COUNT events (prompt copied, receipt saved). It cannot see tokens or cost: those happen inside your claude.ai
@@ -298,6 +317,7 @@ function login(){
     if(error){msg(/invalid login/i.test(error.message)?"Wrong username or password.":error.message,1);$("#in").disabled=false;return}
     await sb.rpc("record_login");   /* stamps last_login in the database; a failure here must never block sign-in */
     location.reload()};
+  if(/[?&]idle=1/.test(location.search))msg("You were signed out because you were away for a while. Please sign in again.");
   $("#pwrap").style.display="none";$("#em").focus();
 }
 /*

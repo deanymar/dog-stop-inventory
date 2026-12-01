@@ -12,5 +12,17 @@
  */
 window.CONFIG = {
   SUPABASE_URL: "https://mksihwrogjvvldttlovv.supabase.co",
-  SUPABASE_KEY: "sb_publishable_bXQ_cGcUh37nobeForSGxg_26WTgJsG"
+  SUPABASE_KEY: "sb_publishable_bXQ_cGcUh37nobeForSGxg_26WTgJsG",
+  /* AUTH_DOMAIN [P5, ~Nov 21 2026]: people sign in with a USERNAME, but Supabase only understands email logins
+   * (no native username login; confirmed in Supabase's own GitHub discussions and community write-ups, Nov 21).
+   * So the app quietly turns "maria" into maria@<this domain> when creating an account and when signing in.
+   * Nobody ever sees or types this address and no email is ever sent to it.
+   * ".invalid" is a reserved name that can never be a real website (RFC 2606), so a reset email can never reach a stranger.
+   * RISK: Supabase might refuse an address on a made-up domain. The first test is creating one account in People.
+   * If it refuses, change this to a domain YOU own, then create the accounts again. Never use gmail.com or similar. */
+  AUTH_DOMAIN: "staff.dogstop.invalid",
+  /* IDLE_MINUTES [P5, Nov 25 2026]: automatic sign-out after this many minutes with no mouse, keyboard, touch or scroll activity.
+   * WHY: a shared or unattended computer (a shop counter, a phone left on a desk) stays signed in for days by default. This is a
+   * browser-side convenience layer; the real protection is still the database rules. Set 0 to turn it off. */
+  IDLE_MINUTES: 60
 };

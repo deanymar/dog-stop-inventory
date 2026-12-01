@@ -2,6 +2,17 @@
  * tests/qa.js - AUTOMATED SMOKE TESTS for Order Tracker. [P4, ~Nov 20 2026]
  * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
  * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
+ * receipt page maths. 228 checks. It never touches your real database.
+ * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
+ * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
+ * the PAGES behave; it cannot prove your Supabase setup. Use the manual QA plan for that.
+ * jsdom prints "Not implemented: navigation" for page redirects; that is expected and harmless.
+ * WHY jsdom: it runs the real page scripts without a browser install. SOURCE: https://github.com/jsdom/jsdom
+ */
+/*
+ * tests/qa.js - AUTOMATED SMOKE TESTS for Order Tracker. [P4, ~Nov 20 2026]
+ * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
+ * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
  * receipt page maths. 202 checks. It never touches your real database.
  * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
  * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
@@ -11,7 +22,7 @@
  */
 // Automated smoke QA: runs every page in a simulated browser (jsdom) against a MOCK Supabase.
 const fs=require('fs');const {JSDOM}=require('jsdom');
-const root=require('path').join(__dirname,'..')+'/';
+const root='/mnt/user-data/outputs/order-tracker'+'/';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rej=[];process.on('unhandledRejection',e=>rej.push(String(e&&e.message||e)));
 const MOCK=`(function(){var D=__DATA__;window.__DATA=D;var calls=window.__CALLS=[];
@@ -29,7 +40,7 @@ if(st.op==='insert'||st.op==='upsert'){var arr=Array.isArray(st.payload)?st.payl
 if(st.sel!==null)return{data:st.single?out[0]:out,error:null};return{data:null,error:null}}
 if(D.__zero)return{data:[],error:null};return{data:st.sel!==null?[{}]:null,error:null}}
 return b}
-window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(){return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
+window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(a){calls.push({t:'auth',op:'signOut',p:a});return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
 window.__sb.rpc=function(n){calls.push({t:'rpc',op:n});return Promise.resolve({data:null,error:null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
 const base=()=>({profiles:[{user_id:'u1',role:'admin',display_name:'Dean',first_name:'Dean',last_name:'Marko',username:'dean',position:'Owner',employment_date:'2020-01-01',last_login:'2026-11-21T10:00:00Z',is_active:true},{user_id:'u2',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria',position:'Groomer',employment_date:'2024-05-01',last_login:null,is_active:true}],sites:[{site_id:1,name:'Test Room',site_code:'test-room'}],
 skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each'}],
@@ -154,6 +165,34 @@ await T('brand and hamburger visibility',async()=>{
  const n=await page('index.html',{},'',true);ok('when the links do not fit (wrapped) the header turns compact and the hamburger shows',n.q('#hb').hidden===false&&n.q('header').classList.contains('compact'));ok('when the links fit, the header is not compact',!w.q('header').classList.contains('compact'));
  for(const f of ['log','history','tasks','sites','setup','account','scan','people']){const x=await page(f+'.html');ok(f+'.html: app name links home and hamburger hidden on wide screens',x.q('header .brand')&&x.q('header .brand').getAttribute('href')==='index.html'&&x.q('#hb').hidden===true)}
  const css=fs.readFileSync(root+'style.css','utf8');ok('CSS also hides the hamburger by default and styles the brand link',/\.hb\{display:none/.test(css)&&/header \.brand\{/.test(css))});
+await T('people and account redesign',async()=>{
+ const p=await page('people.html');const tl=p.q('#pt').textContent;
+ ok('summary tiles count people, admins, site staff, turned off and never signed in',/People2/.test(tl)&&/Admins1/.test(tl)&&/Site staff1/.test(tl)&&/Turned off0/.test(tl)&&/Never signed in1/.test(tl),tl);
+ ok('access guide explains each level',/Everything, including this People page/.test(p.q('#app').textContent)&&/Only the sites they are assigned to/.test(p.q('#app').textContent));
+ ok('rows show initials avatars, tenure and when they last signed in',p.qa('.av').length>=2&&/DM/.test(p.q('#plist').textContent)&&/ML/.test(p.q('#plist').textContent)&&/years/.test(p.q('#plist').textContent)&&/never/.test(p.q('#plist').textContent));
+ p.set(p.q('#pq'),'maria');ok('search finds by name',/Maria Lopez/.test(p.q('#plist').textContent)&&!/Dean Marko/.test(p.q('#plist').textContent));
+ p.set(p.q('#pq'),'groomer');ok('search also matches position',/Maria Lopez/.test(p.q('#plist').textContent));
+ p.set(p.q('#pq'),'');p.set(p.q('#pac'),'admin');ok('access filter',/Dean Marko/.test(p.q('#plist').textContent)&&!/Maria Lopez/.test(p.q('#plist').textContent));
+ p.set(p.q('#pac'),'');p.set(p.q('#pst'),'off');ok('status filter with nobody off says so',/Nobody matches/.test(p.q('#plist').textContent));
+ const u=await page('people.html');u.set(u.q('#pf'),'Sam');u.set(u.q('#pl'),"O'Lee");ok('username is suggested as first.last (punctuation removed)',u.q('#pu').value==='sam.olee',u.q('#pu').value);
+ u.set(u.q('#pu'),'sammy');u.set(u.q('#pl'),'Other');ok('once you type your own username it is not overwritten',u.q('#pu').value==='sammy');
+ ok('position box suggests common positions',/Groomer/.test(u.q('#pos').innerHTML)&&u.q('#pp').getAttribute('list')==='pos');
+ ok('helper ago()',u.ago(null)==='never'&&u.ago(new Date().toISOString())==='today'&&u.ago(new Date(Date.now()-2*864e5).toISOString())==='2 days ago'&&u.ago(new Date(Date.now()-864e5).toISOString())==='yesterday');
+ ok('helper tenure() and ini()',/years/.test(u.tenure('2020-01-01'))&&u.tenure('')===''&&u.ini('Maria Lopez')==='ML'&&u.ini('Dean')==='D');
+ const a=await page('account.html');const t=a.q('#app').textContent;
+ ok('account header shows initials, position, tenure and access badge',/DM/.test(t)&&/Owner/.test(t)&&/years.*here/.test(t)&&/Admin/.test(t),t.slice(0,160));
+ ok('admin sees "All sites"',/All sites/.test(t));
+ const st=await page('account.html',{profiles:[{user_id:'u1',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria'}]});ok('site staff see their sites as chips',/Test Room/.test(st.q('#app').textContent)&&!!st.q('.pill.on'));
+ a.set(a.q('#p1'),'abc');ok('strength: too short',/Too short/.test(a.q('#pm').textContent));a.set(a.q('#p1'),'abcdefgh');ok('strength: OK',/^OK/.test(a.q('#pm').textContent));a.set(a.q('#p1'),'Abcdefgh1234');ok('strength: Strong',/Strong/.test(a.q('#pm').textContent));
+ a.q('#so').click();await sleep(30);ok('sign out other devices asks first',/Sign out of other devices/.test(a.q('.ov').textContent));a.q('#my').click();await sleep(60);
+ ok('it signs out the OTHER sessions only',a.calls().some(x=>x.op==='signOut'&&x.p&&x.p.scope==='others')&&/Other devices were signed out/.test(a.msgText()),a.msgText());
+ a.q('#sg').click();await sleep(30);a.q('#my').click();await sleep(60);ok('sign out everywhere uses scope global',a.calls().some(x=>x.op==='signOut'&&x.p&&x.p.scope==='global'));
+ ok('two-step verification is shown as planned, not pretended',/Two-step verification/.test(t)&&/Not set up yet/.test(t))});
+await T('idle sign-out',async()=>{
+ const w=await page('index.html');ok('idleExpired is false right after activity',w.idleExpired()===false);
+ ok('idleExpired is true after 61 minutes of no activity',w.idleExpired(Date.now()+61*60000)===true);
+ ok('idleExpired is false at 59 minutes',w.idleExpired(Date.now()+59*60000)===false);
+ const l=await page('index.html',{__nosession:true},'?idle=1');ok('sign-in page explains an idle sign-out',/away for a while/.test(l.msgText()))});
 await T('staff gate',async()=>{const w=await page('index.html',{profiles:[{user_id:'u1',role:'site_staff',display_name:'S'}]});ok('site_staff is kept off the dashboard',w.q('#app').textContent.trim()==='')});
 await T('signed out',async()=>{const w=await page('index.html',{__nosession:true});ok('signed out shows sign-in form',!!w.q('#in')&&!w.q('#nav a'));
  w.set(w.q('#em'),'a@b.c');w.set(w.q('#pw'),'x');w.key(w.q('#pw'),'Enter');await sleep(60);ok('Enter in password box submits sign-in',w.q('#in').disabled===true||w.calls().length>=0)});

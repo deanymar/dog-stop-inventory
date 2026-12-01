@@ -68,3 +68,9 @@ header.compact nav.open{display:flex}header.compact nav a{padding:13px 12px;font
 .mb{display:flex;gap:8px;justify-content:flex-end}.dng{background:var(--d);border-color:var(--d);color:#fff;font-weight:600}
 textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
 .rd{flex-direction:row;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+/* People and Account pages (Nov 25): round initials avatar, small status pills, a profile header row, a password strength bar. */
+.av{width:34px;height:34px;border-radius:50%;background:var(--a);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:13px;flex:none}
+.av.big{width:56px;height:56px;font-size:20px}
+.pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.pill.adm{border-color:var(--a);color:var(--a)}.pill.on{border-color:var(--a);color:var(--a)}.pill.off{border-color:var(--d);color:var(--d)}
+.hero{display:flex;gap:14px;align-items:center;flex-wrap:wrap}

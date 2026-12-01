@@ -1,10 +1,9 @@
 <!doctype html>
 <!--
-  FILE: account.html = ACCOUNT placeholder. You said "later we will build an account feature".
-  Shows name and user id only.
-  Part of the Order Tracker. Loads: supabase-js (CDN), config.js, app.js, then the script below.
-  Dates are approximate: P1 planning ~Nov 16-17 2026, P2 first app ~Nov 17, P3 fixes from QA testing ~Nov 17-19, P4 page split, popups, receipt page ~Nov 19-20. See README 'How dates are given'.
-  Read README.md first and CODE_MAP.md to find any function.
+  FILE: account.html = ACCOUNT (everyone). Profile header, your details (read-only), sites you can use, Change password,
+  sign out other devices, and a placeholder for two-step verification. [Nov 25 2026 redesign]
+  Reads: profiles (through app.js). Writes: your password and your sessions only (Supabase Auth).
+  Loads: supabase-js (CDN), config.js, app.js, then the script below. See README.md and CODE_MAP.md.
 -->
 <html lang="en">
 <head>
@@ -21,9 +20,39 @@
 <script src="app.js"></script>
 <script>
 /*
- * Placeholder. Future: change name (profiles.display_name), password reset, notification preferences.
+ * account.html = YOUR ACCOUNT (everyone). [P5, ~Nov 21 2026; redesigned Nov 25 2026 with creative additions]
+ * Sections: a profile header (initials, position, how long you have worked here, access badge); your details (read-only - only an admin
+ * can change them on People, because letting people edit their own row would also let them edit their own access level); the sites you
+ * can use; Change password with a strength hint; Sign out of other devices; and a placeholder for two-step verification.
+ * Password change uses supabase.auth.updateUser({password}). SIGN OUT OTHER DEVICES uses supabase.auth.signOut({scope:"others"}) and the
+ * "everywhere" button uses scope "global" (supabase-js docs, auth.signOut). Those two are the quick answer to "I think someone has my password".
+ * Minimum 8 characters is a house rule; the strength hint is only advice (length and mixed case and digits), not a guarantee.
+ * Last sign-in comes from profiles.last_login, stamped by the record_login() database function at sign-in.
  */
-function accountPage(){$("#app").innerHTML=I("Your account.")+`<div class="card"><h2>${H(S.me.name||"Account")}</h2><p class="m">User ID: ${H(S.me.id)}</p><p>Account settings, such as your name and password, are coming soon.</p></div>`}
+function accountPage(){
+  const p=S.me.p||{};
+  const ACC={admin:"Admin (everything)",purchaser:"Purchaser (logs orders and edits data)",site_staff:"Site staff (their own sites only)"},SHORT={admin:"Admin",purchaser:"Purchaser",site_staff:"Site staff"};
+  const ten=tenure(p.employment_date),row=(l,v)=>`<tr><td class="m" style="width:40%">${l}</td><td>${H(v||"-")}</td></tr>`;
+  const sites=role==="site_staff"?(S.sites.length?S.sites.map(s=>`<span class="pill on" style="margin:2px">${H(s.name)}</span>`).join(" "):'<span class="m">No sites assigned yet. Ask an admin.</span>'):'<span class="m">All sites</span>';
+  $("#app").innerHTML=I("Your details, your password and where you are signed in. Only an admin can change your details.")+
+  `<div class="card"><div class="hero"><span class="av big">${H(ini(S.me.name||S.me.username))}</span><div><h2 style="margin:0">${H(S.me.name||"Your account")}</h2><div class="m">${H(p.position||"")}${p.position&&ten?" · ":""}${ten?H(ten)+" here":""}</div><span class="pill ${role==="admin"?"adm":""}">${H(SHORT[role]||role)}</span></div></div></div>
+  <div class="card"><h2>Your details</h2><table>${row("Username",S.me.username)}${row("Position",p.position)}${row("Employed since",p.employment_date)}${row("Access",ACC[role]||role)}${row("Last sign-in",p.last_login?new Date(p.last_login).toLocaleString():"")}${row("User ID",S.me.id)}</table></div>
+  <div class="card"><h2>Sites you can use</h2><div>${sites}</div></div>
+  <div class="card"><h2>Change password</h2><div class="g" data-enter="#cp"><label>New password<input id="p1" type="password" autocomplete="new-password"></label><label>Type it again<input id="p2" type="password" autocomplete="new-password"></label></div><p class="m">At least 8 characters. <b id="pm"></b></p><p><button class="pri" id="cp" disabled>Change password</button></p></div>
+  <div class="card"><h2>Where you are signed in</h2><p class="m">If you think someone else has your password, change it above, then sign out everywhere.</p><p><button id="so">Sign out other devices</button> <button id="sg">Sign out everywhere</button></p></div>
+  <div class="card"><h2>Two-step verification</h2><p class="m">Not set up yet. This is planned: after your password you will be asked for a second code, so a stolen password alone cannot get in.</p></div>`;
+  const chk=()=>{const v=$("#p1").value;$("#cp").disabled=!(v.length>=8&&v===$("#p2").value);
+    const st=!v?["",""]:v.length<8?["Too short","var(--d)"]:(v.length>=12&&/[a-z]/.test(v)&&/[A-Z]/.test(v)&&/\d/.test(v)?["Strong","var(--a)"]:["OK. Longer with capitals and numbers is stronger","var(--w)"]);
+    $("#pm").textContent=st[0];$("#pm").style.color=st[1]};
+  $("#p1").oninput=chk;$("#p2").oninput=chk;
+  $("#cp").onclick=async()=>{$("#cp").disabled=true;const{error}=await sb.auth.updateUser({password:$("#p1").value});
+    if(error){msg(error.message,1);chk();return}
+    msg("Password changed.");$("#p1").value="";$("#p2").value="";chk()};
+  $("#so").onclick=async()=>{if(!await ask("Sign out of other devices?","Anyone signed in as you on another phone or computer will have to sign in again. This device stays signed in.",{ok:"Sign out others",safe:true}))return;
+    const{error}=await sb.auth.signOut({scope:"others"});error?msg(error.message,1):msg("Other devices were signed out.")};
+  $("#sg").onclick=async()=>{if(!await ask("Sign out everywhere?","Every device, including this one, will be signed out.",{ok:"Sign out everywhere",safe:true}))return;
+    await sb.auth.signOut({scope:"global"});location.href="index.html"};
+}
 start("account",accountPage);
 </script>
 </body>

@@ -154,6 +154,44 @@ Purpose: the app posts to Slack by itself every day, so nobody has to open the d
 
 ---
 
+## Q. Whole-number alert values at the source (P5, Nov 25 2026 - written, not yet run)
+
+Why: the Slack text is built inside the Edge Function, not in the website files, so uploading files never changes it. If section O was not deployed (or the AI did not apply the rounding), messages still show values like 13.666666666666666. Rounding in the database VIEW fixes every consumer at once (Slack messages and the dashboard table) and does not depend on the function code.
+
+> Show me the SQL first. Do not run it until I confirm. Change only the OUTPUT of the view v_lead_time_alerts. Do not change which rows it returns or any of its logic. In the columns it outputs, show days, baseline_days and days_over as whole numbers rounded down (floor, as integers). Keep every other column and every column name exactly the same, and keep security_invoker on. The comparison that decides whether an order is late must keep using the exact, unrounded values. Afterwards show me the rows of the view.
+
+Note: rounding each value down separately can look 1 off (23 days, baseline 13, 9 over, because 23 - 13 = 10). For numbers that add up, ask for "rounded to the nearest whole number" instead of "rounded down".
+
+## R. TEST ONLY: let already-sent alerts be sent again (P5, Nov 25 2026)
+
+Alerts that were already posted are remembered in `alert_notifications` (and `stock_alerts_sent`) so nothing posts twice. To see a new message format on the SAME test alerts, clear that memory. Do this only with test data.
+
+> Show me the SQL first. Do not run it until I confirm. Delete all rows from alert_notifications, and from stock_alerts_sent if that table exists. Do not change anything else. Afterwards show me the row count of both tables.
+
+---
+
+## S. Security hardening (P5, Nov 25 2026 - written, not yet run)
+
+Do S1 to S3 now: they do not depend on which two-step method you choose. Two-step verification options are described at the end.
+
+**S1 - settings to check by hand in the Supabase dashboard (no prompt can do these):**
+1. **Turn off public sign-ups** (Authentication settings; the label is like "Allow new users to sign up"). All accounts are created by an admin through People. Left on, anyone holding your public key could call the sign-up service and create a login. The app would still show them nothing, but there is no reason to allow it.
+2. Set the **minimum password length** to at least 8 (the app also requires 8 on password changes). Turn on any "leaked password protection" option if your plan offers it.
+3. Keep the **Edge Functions' "verify JWT"** option ON for `manage-users` and `send-alerts` (it is the default), apart from anything you deliberately make public.
+4. Never put the secret key, the Slack token or `CRON_SECRET` in any file in GitHub.
+
+**S2 - read-only audit of what a stranger could reach (run it, read the answer, send it to me if anything is flagged):**
+
+> Show me the SQL first. This is a READ-ONLY audit: do not change anything. (1) List every table and view in the public schema with whether row level security is enabled (for views, whether security_invoker is on). (2) List every policy with its table, the roles it applies to, the command, and its using and check expressions; flag any policy that applies to anon or public, or whose expression is simply true. (3) List every function in the public schema that is security definer, with whether execute is granted to anon or public. (4) List which roles have direct table privileges (select, insert, update, delete) on public tables, flagging anon. (5) Finish with a plain summary of everything a signed-out visitor who only has the publishable key could read or change.
+
+**S3 - an audit trail of sensitive changes (who changed what, and when):**
+
+> Show me the SQL first. Do not run it until I confirm. Do not change any existing tables except adding triggers where stated. Create a table security_log: id bigint identity primary key, created_at timestamptz not null default now(), actor uuid default auth.uid(), event text not null, target uuid, detail jsonb. Turn on row level security: only users whose role in profiles is 'admin' can read it; nobody can update or delete rows; inserts come only from the triggers and functions below. Add triggers on profiles that write a row for: account created, account deleted, role changed, and is_active changed (event names account_created, account_deleted, role_changed, account_turned_off, account_turned_on), with the old and new values in detail. Never store passwords or tokens in detail. Update the record_login() function so it also writes a 'sign_in' row for the caller. Afterwards show me the table and the triggers.
+
+**Two-step verification (not built; decision needed).** Options and trade-offs are in the README, "Security". Summary: (A) authenticator app (Supabase's built-in TOTP, enforced by the database through the `aal2` check) - recommended; (B) a code sent as a Slack direct message by a custom function, enforced by a database rule that checks a "verified sessions" table - doable but custom and more fragile; (C) both. Prompts for the chosen option will be added here as section T.
+
+---
+
 ## H. Receipt prompt (P4)
 
 The prompt that `scan.html` gives you to paste into claude.ai lives in the code: constants `SCHEMA` and `rpt` in `scan.html`. Changing the JSON shape there requires changing `review()` in the same file.

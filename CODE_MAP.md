@@ -28,6 +28,8 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Supabase URL and key | `config.js` |
 | Top bar, menu links, hamburger (phones), Tasks badge, profile menu | `app.js` (injected HTML at the top; `closeNav`, `#hb` handler, `fitNav()`; `NAV` list; `start()`) and the `header.compact` rules in `style.css` |
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
+| Idle sign-out | `app.js`: `lastActive`, `idleExpired()`, the 30-second `setInterval`; limit in `config.js` `IDLE_MINUTES` |
+| People page helpers (relative dates, tenure, initials) | `app.js`: `ago()`, `tenure()`, `ini()` |
 | Username sign-in | `app.js`: `toEmail()`, `login()`; domain in `config.js` `AUTH_DOMAIN` |
 | Turned-off accounts, role gate, admin-only People | `app.js`: `start()` |
 | Last sign-in stamp | database function `record_login()` called from `login()` |
@@ -115,6 +117,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | App name looks like a plain blue link | Old `style.css` served | open `/style.css`, search for `header .brand`; upload it; hard reload |
 | Everything fine locally, old version live | GitHub Pages cache | wait 1-2 minutes, hard reload (Cmd+Shift+R) |
 | Cannot sign in with a new username | Hidden address rejected by Supabase, or wrong `AUTH_DOMAIN`, or the account is turned off | `config.js`, People page |
+| Signed out unexpectedly after a while | Idle sign-out (default 60 min) | `IDLE_MINUTES` in config.js |
 | People shows nothing / create fails | `manage-users` not deployed, or the database prompts (PROMPTS.md I) not run | Edge Functions page; `fn()` in people.html |
 | Scan page does not remember choices | `item_aliases` / `supplier_aliases` tables not created (PROMPTS.md K), or the supplier on the receipt changed | `pick()` in scan.html |
 | Send to Slack says failed | `send-alerts` not deployed, token secret missing, bot not in channel; the red bar or popup shows Slack's reason | `slack()` in index.html; PROMPTS.md G and L |
@@ -143,27 +146,32 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` | 81 | `cnt` | value/arrow function |
 | `app.js` | 87 | `USE` | value/arrow function |
 | `app.js` | 95 | `bindDel()` | function |
-| `app.js` | 119 | `logUse()` | function |
-| `app.js` | 131 | `cascadeSite()` | function |
-| `app.js` | 157 | `closeNav` | value/arrow function |
-| `app.js` | 168 | `fitNav()` | function |
-| `app.js` | 197 | `msg()` | function |
-| `app.js` | 206 | `nice()` | function |
-| `app.js` | 218 | `Q()` | function |
-| `app.js` | 223 | `W()` | function |
-| `app.js` | 230 | `UNITS` | value/arrow function |
-| `app.js` | 235 | `EDIT` | value/arrow function |
-| `app.js` | 236 | `TRASH` | value/arrow function |
-| `app.js` | 242 | `sitePath()` | function |
-| `app.js` | 250 | `ask()` | function |
-| `app.js` | 265 | `loadData()` | function |
-| `app.js` | 272 | `PAGE` | value/arrow function |
-| `app.js` | 276 | `refresh()` | function |
-| `app.js` | 280 | `badge()` | function |
-| `app.js` | 292 | `toEmail()` | function |
-| `app.js` | 293 | `login()` | function |
-| `app.js` | 307 | `NAV` | value/arrow function |
-| `app.js` | 313 | `start()` | function |
+| `app.js` | 116 | `lastActive` | value/arrow function |
+| `app.js` | 118 | `idleExpired()` | function |
+| `app.js` | 126 | `ago()` | function |
+| `app.js` | 127 | `tenure()` | function |
+| `app.js` | 128 | `ini()` | function |
+| `app.js` | 138 | `logUse()` | function |
+| `app.js` | 150 | `cascadeSite()` | function |
+| `app.js` | 176 | `closeNav` | value/arrow function |
+| `app.js` | 187 | `fitNav()` | function |
+| `app.js` | 216 | `msg()` | function |
+| `app.js` | 225 | `nice()` | function |
+| `app.js` | 237 | `Q()` | function |
+| `app.js` | 242 | `W()` | function |
+| `app.js` | 249 | `UNITS` | value/arrow function |
+| `app.js` | 254 | `EDIT` | value/arrow function |
+| `app.js` | 255 | `TRASH` | value/arrow function |
+| `app.js` | 261 | `sitePath()` | function |
+| `app.js` | 269 | `ask()` | function |
+| `app.js` | 284 | `loadData()` | function |
+| `app.js` | 291 | `PAGE` | value/arrow function |
+| `app.js` | 295 | `refresh()` | function |
+| `app.js` | 299 | `badge()` | function |
+| `app.js` | 311 | `toEmail()` | function |
+| `app.js` | 312 | `login()` | function |
+| `app.js` | 327 | `NAV` | value/arrow function |
+| `app.js` | 333 | `start()` | function |
 | `index.html` | 28 | `dash()` | function |
 | `index.html` | 38 | `line()` | function |
 | `index.html` | 49 | `draw()` | function |
@@ -180,12 +188,14 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `sites.html` | 31 | `sitesPage()` | function |
 | `setup.html` | 30 | `setupPage()` | function |
 | `site.html` | 30 | `sitePage()` | function |
-| `account.html` | 29 | `accountPage()` | function |
-| `people.html` | 34 | `ACC` | value/arrow function |
-| `people.html` | 35 | `KEY` | value/arrow function |
-| `people.html` | 36 | `EDITING` | value/arrow function |
-| `people.html` | 37 | `tempPw` | value/arrow function |
-| `people.html` | 39 | `fn()` | function |
-| `people.html` | 45 | `peoplePage()` | function |
+| `account.html` | 32 | `accountPage()` | function |
+| `people.html` | 37 | `ACC` | value/arrow function |
+| `people.html` | 38 | `ACCHELP` | value/arrow function |
+| `people.html` | 39 | `KEY` | value/arrow function |
+| `people.html` | 40 | `EDITING` | value/arrow function |
+| `people.html` | 41 | `tempPw` | value/arrow function |
+| `people.html` | 42 | `pname` | value/arrow function |
+| `people.html` | 44 | `fn()` | function |
+| `people.html` | 50 | `peoplePage()` | function |
 
 (Regenerate by searching each file for lines starting with `function`, `async function`, `const` or `let`.)

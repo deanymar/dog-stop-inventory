@@ -114,6 +114,22 @@ If only the website broke: re-upload the files (GitHub keeps full history under 
 
 **Security (Row Level Security):** on for every table; signed-out visitors get nothing. Roles: `admin` everything; `purchaser` reads everything and edits suppliers, orders, lines, deliveries, tasks; `site_staff` only their assigned sites. Every signed-in user can read their own `profiles` row (needed so the app can learn the role). If dropdowns are empty or deletes say "Nothing was deleted", suspect a missing policy first.
 
+
+### Security (what protects what)
+
+| Layer | Status |
+|---|---|
+| **Row Level Security** on every table; signed-out visitors get nothing | Built (verify with PROMPTS.md S2) |
+| Public sign-ups switched off; admins create all accounts | **You must check the setting** (S1) |
+| Passwords: admins never type them (random temporary ones), min 8 characters, change on Account page | Built |
+| Accounts turned off instead of deleted; turned-off people are signed out at their next page load | Built |
+| Sign out other devices / everywhere | Built (Account page) |
+| Idle sign-out (60 min) | Built |
+| Audit trail of account changes and sign-ins (`security_log`) | Written (S3), not run |
+| Two-step verification | **Not built** (decision needed) |
+
+**Two-step options.** (A) *Authenticator app* (Supabase built-in TOTP): free, the database can REQUIRE it through the `aal2` level in a restrictive policy, nothing custom to break; each person needs an authenticator app on a phone. (B) *Code by Slack direct message*: possible with a custom Edge Function that sends a 6-digit code to the person's Slack member ID and a "verified sessions" table that every policy checks; people already use Slack, but it is custom code touching every policy, depends on Slack being up, and Slack is only as safe as that person's Slack login. Supabase's own MFA docs (checked Nov 25) describe TOTP and phone factors and the policy pattern for enforcing them. (C) Both: authenticator app as the factor, Slack for alerts only.
+
 ## 7. Business rules
 
 1. Order ID from the supplier is unique **per supplier**.
@@ -161,10 +177,13 @@ If only the website broke: re-upload the files (GitHub keeps full history under 
 | D31 | P5 | Stock alerts: percent used = used since the last delivery / stock right after it; levels 50, 75, 100 (settings `stock_alert_1..3`); each level fires once per delivery cycle per recipient (`stock_alerts_sent`); lower levels skipped when a higher one is crossed at once | You asked for messages at 50%, 60-75% and 100% used up. No per-item par levels to type. The middle level is 75 unless you choose 60-70 |
 | D32 | P5 | Slack numbers are shown rounded DOWN; automatic daily run uses a `CRON_SECRET` header because a schedule has no logged-in admin | You asked for floored numbers (note: floored separately they may not add up by 1) and for automatic messages |
 | D33 | P5 | The app name in the top bar links to the dashboard. The hamburger appears ONLY when the menu links genuinely do not fit on one line: `fitNav()` in `app.js` measures the bar and adds class `compact` to the header (replaces the earlier fixed 800px rule) | You asked for the link, and reported the hamburger showing on your computer. A fixed width cannot know your screen, browser zoom or number of links (admins also get People), so it now measures. If your window is truly too narrow for the links, the hamburger still appears, by design |
+| D34 | P5 | People and Account pages redesigned (tiles, access guide, search and filters, avatars, tenure, last sign-in, username suggestion, strength hint, sign out other devices, sites you can use) | You said take creative liberties. Everything is derived from data already stored; no photos or extra personal data |
+| D35 | P5 | Idle sign-out after 60 minutes (`IDLE_MINUTES` in config.js) | First slice of the security work; protects an unattended counter computer. A browser timer only: the database rules are the real protection |
+| D36 | P5 | Security is staged: (1) settings and audit (PROMPTS.md S), (2) audit log, (3) two-step verification once a method is chosen. Two-step is NOT built yet | Two-step touches every database policy; it needs one decision from you and a careful rollout so nobody is locked out |
 
 ## 9. Testing
 
-**Automated:** `tests/qa.js` (202 checks, simulated browser and fake database) passed on Nov 21 2026 (202 checks: pages, hamburger, accounts, People, usage tracking, learning loop, Send to Slack, export, stock card, app-name link). It cannot test your real Supabase rules.
+**Automated:** `tests/qa.js` (228 checks, simulated browser and fake database) passed on Nov 21 2026 (228 checks: pages, hamburger, accounts, People and Account redesign, idle sign-out, usage tracking, learning loop, Send to Slack, export, stock card, app-name link). It cannot test your real Supabase rules.
 
 **Manual:** use the QA plan (link in section 2). Parts that matter most: Part 7 (alerts) and Part 6 (building the lead-time history). The alert logic was **verified working** on test data: T-004 arrived late (15 days vs baseline 12, 3 over) and T-005 in transit overdue, while Supplier B and a different SKU correctly produced no alert.
 
