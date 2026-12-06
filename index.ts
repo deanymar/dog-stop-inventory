@@ -64,7 +64,57 @@ Deno.serve(async (req: Request) => {
     const callerId = who.user.id;
 
     // ---- 3: must be an ACTIVE ADMIN ------------------------------------------------------------------------------
-    const { data: me } = await admin.from("profiles").select("role,is_active").eq("user_id", callerId).maybeSingle();
+    const
+ { 
+data
+: me, 
+error
+: profileErr } = 
+await
+ admin
+  .from(
+"profiles"
+)
+  .select(
+"role,is_active"
+)
+  .eq(
+"user_id"
+, callerId)
+  .maybeSingle();
+if
+ (profileErr) {
+  
+console
+.error(
+"Admin profile lookup failed:"
+, profileErr.code, profileErr.message);
+  
+return
+ json(
+500
+, { 
+error
+: 
+"Could not verify admin access"
+ });
+}
+if
+ (!me || me.role !== 
+"admin"
+ || me.is_active === 
+false
+) {
+  
+return
+ json(
+403
+, { 
+error
+: 
+"Admins only"
+ });
+}
     if (!me || me.role !== "admin" || me.is_active === false) return json(403, { error: "Admins only" });
 
     // ---- 4: what did they ask for? ---------------------------------------------------------------------------------
