@@ -43,16 +43,57 @@ const pname=p=>((p.first_name||"")+" "+(p.last_name||"")).trim()||p.display_name
 /* fn(): call the Edge Function and turn any failure into a plain message. A non-2xx reply arrives as an error whose body holds {error:"..."}. */
 async function fn(action,body){
   const{data,error}=await sb.functions.invoke("manage-users",{body:Object.assign({action},body)});
-  if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(e){}msg(m,1);return null}
-  if(data&&data.error){msg(data.error,1);return null}
+  /* Nov 30 2026: an older, profile-only manage-users (one that expects user_id and only inserts a profile for an EXISTING login) answers a
+   * create request with "user_id must be a valid UUID" - sometimes as an HTTP error, sometimes inside a normal reply. Both paths are
+   * translated here so the message says what is really wrong and where the fix is. */
+  const explain=m=>(action==="create"&&/user_id must be a valid uuid/i.test(m))?"The manage-users function in Supabase is an older, profile-only version that cannot create logins. Deploy the file supabase/functions/manage-users/index.ts (README: Deploy manage-users).":m;
+  if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch(e){}msg(explain(m),1);return null}
+  if(data&&data.error){msg(explain(String(data.error)),1);return null}
   return data||{};
 }
+/*
+ * checkSetup(): the "Check setup" button. [Nov 25 2026] You reported "adding people does not work" with no further detail, and there are five
+ * separate things that must all be true for it to work. Rather than guess, this tests each one and says which to fix:
+ *   1) the new account columns exist on profiles (PROMPTS.md I1)   2) the record_login() function exists (I1 step 2)
+ *   3) the site_assignments table exists (F1)                       4) the manage-users function is deployed, is the NEW version, and accepts you as admin (I2)
+ *   5) an information line about the hidden login address (AUTH_DOMAIN).
+ * Step 4 sends the harmless action "check": a healthy v2 function answers HTTP 400 "unknown action", which proves it is deployed and reachable
+ * and that you passed its admin check; an old profile-only function answers "user_id must be a valid UUID"; no function = 404; not admin = 403.
+ * Nothing is created or changed by this check (record_login only stamps your own last sign-in time).
+ */
+async function checkSetup(){
+  const rows=[],add=(ok,name,hint)=>rows.push((ok?"OK    ":"FIX   ")+name+(ok||!hint?"":"\n         -> "+hint));
+  let r=await sb.from("profiles").select("username,first_name,last_name,position,employment_date,is_active,last_login").limit(1);
+  add(!r.error,"Account columns on the profiles table","Run PROMPTS.md section I1.");
+  r=await sb.rpc("record_login");
+  add(!r.error,"Sign-in stamp function record_login()","Run PROMPTS.md section I1 (step 2).");
+  r=await sb.from("site_assignments").select("user_id").limit(1);
+  add(!r.error,"site_assignments table (which sites staff may use)","Run PROMPTS.md section F1 (Part 5).");
+  const f=await sb.functions.invoke("manage-users",{body:{action:"check"}});
+  let fm="",st=0;
+  if(f.error){try{const j=await f.error.context.json();fm=j.error||""}catch(e){}st=(f.error.context&&f.error.context.status)||0}
+  if(!f.error)add(true,"manage-users function");
+  else if(st===404||f.error.name==="FunctionsRelayError")add(false,"manage-users function is deployed","Deploy it: PROMPTS.md section I2 (version 2).");
+  else if(/user_id must be a valid uuid/i.test(fm))add(false,"manage-users is the new version","It is an older profile-only version that cannot create logins. Replace it with PROMPTS.md I2 (version 2).");
+  else if(st===401||st===403)add(false,"manage-users accepts you as an admin","Your profile needs role admin and is_active true (PROMPTS.md I1 step 4).");
+  else if(st>=400&&st<500)add(true,"manage-users function (deployed and reachable)");
+  else add(false,"manage-users function responds","Status "+(st||"no reply")+(fm?": "+fm:"")+". Open the function's logs in Supabase.");
+  rows.push("INFO  Logins are created as <username>@"+(CONFIG.AUTH_DOMAIN||"staff.dogstop.invalid")+".\n         If Add person later fails with an email error, change AUTH_DOMAIN in config.js to a domain you own.");
+  await ask("Setup check",rows.join("\n"),{info:true,ok:"Close"});
+}
 async function peoplePage(){
-  PR=await Q(sb.from("profiles").select("*").order("last_name"))||[];
+  /* Nov 25 2026: people.html used to fail with "column profiles.last_name does not exist" when the database had not been upgraded yet
+   * (PROMPTS.md section I1). It now retries without sorting and shows a clear banner instead of a red error, so the page still opens
+   * and tells you exactly what to run. Sorting by last name needs the new column. */
+  let pq=await sb.from("profiles").select("*").order("last_name");
+  if(pq.error)pq=await sb.from("profiles").select("*");
+  if(pq.error)msg(nice(pq.error),1);
+  PR=pq.data||[];
+  const needsDb=PR.length>0&&!("first_name" in PR[0]);
   const ag=await sb.from("site_assignments").select("user_id,site_id");   /* may not exist yet; then nobody has assignments */
   AG=ag.error?[]:(ag.data||[]);
   const positions=Array.from(new Set(["Groomer","Bather","Kennel attendant","Front desk","Manager","Owner"].concat(PR.map(p=>p.position).filter(Boolean))));
-  $("#app").innerHTML=I("Everyone who can sign in. Add people, change their details or access level, reset a password, or turn an account off. Only admins see this page.")+
+  $("#app").innerHTML=`<div class="bar noprint" style="margin-bottom:10px;align-items:center"><button id="pchk">Check setup</button><span class="m">Something not working? This tests each piece the People page depends on and tells you what to fix.</span></div>`+(needsDb?`<div class="card" id="dbn" style="border-color:var(--w)"><h2>The database needs one update first</h2><p>The accounts columns (first name, last name, username, position, employment date, active, last sign-in) have not been added to the <b>profiles</b> table yet, so this page cannot show or save them. Open <b>PROMPTS.md</b>, section <b>I1</b>, paste it into the Supabase AI, confirm the SQL, then reload this page.</p></div>`:"")+I("Everyone who can sign in. Add people, change their details or access level, reset a password, or turn an account off. Only admins see this page.")+
   `<div class="tiles" id="pt"></div>
   <div class="card"><h2>What each access level can do</h2><table>${Object.keys(ACC).map(k=>`<tr><td style="width:130px"><span class="pill ${k==="admin"?"adm":""}">${ACC[k]}</span></td><td class="m">${ACCHELP[k]}</td></tr>`).join("")}</table></div>
   <div class="card"><div class="bar" style="margin:0 0 10px"><input id="pq" placeholder="Search name, username or position"><select id="pac"><option value="">All access levels</option>${Object.keys(ACC).map(k=>`<option value="${k}">${ACC[k]}</option>`).join("")}</select><select id="pst"><option value="">Active and off</option><option value="on">Active only</option><option value="off">Turned off only</option></select></div><div id="plist" style="overflow-x:auto"></div></div>
@@ -60,6 +101,7 @@ async function peoplePage(){
   <datalist id="pos">${positions.map(x=>`<option value="${H(x)}">`).join("")}</datalist>
   <div id="psw" style="margin-top:10px"><p class="m">Sites this person may use:</p>${S.sites.length?S.sites.map(s=>`<label class="rd"><input type="checkbox" class="sc" value="${s.site_id}"> ${H(s.name)}</label>`).join(""):'<p class="m">No sites yet. Add them on the Sites page.</p>'}</div>
   <p><button class="pri" id="psv">Add person</button> <button id="pcn" style="display:none">Cancel</button></p></div>`;
+  $("#pchk").onclick=checkSetup;
   const sw=()=>{$("#psw").style.display=$("#pa").value==="site_staff"?"block":"none"};$("#pa").onchange=sw;sw();
   const reset=()=>{EDITING=null;peoplePage()};
   const saveAsg=async(uid,role)=>{if(role!=="site_staff")return;const ids=Array.from(document.querySelectorAll(".sc:checked")).map(x=>+x.value);

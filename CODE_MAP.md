@@ -30,6 +30,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
 | Idle sign-out | `app.js`: `lastActive`, `idleExpired()`, the 30-second `setInterval`; limit in `config.js` `IDLE_MINUTES` |
 | People page helpers (relative dates, tenure, initials) | `app.js`: `ago()`, `tenure()`, `ini()` |
+| Creating logins, resetting passwords, turning accounts off (server side) | `supabase/functions/manage-users/index.ts`, called from `people.html` `fn()` |
 | Username sign-in | `app.js`: `toEmail()`, `login()`; domain in `config.js` `AUTH_DOMAIN` |
 | Turned-off accounts, role gate, admin-only People | `app.js`: `start()` |
 | Last sign-in stamp | database function `record_login()` called from `login()` |
@@ -117,6 +118,10 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | App name looks like a plain blue link | Old `style.css` served | open `/style.css`, search for `header .brand`; upload it; hard reload |
 | Everything fine locally, old version live | GitHub Pages cache | wait 1-2 minutes, hard reload (Cmd+Shift+R) |
 | Cannot sign in with a new username | Hidden address rejected by Supabase, or wrong `AUTH_DOMAIN`, or the account is turned off | `config.js`, People page |
+| Add person says "manage-users ... is an older, profile-only version" or "user_id must be a valid UUID" | The deployed function is not the hand-written one | deploy `supabase/functions/manage-users/index.ts` (README: Deploy manage-users) |
+| Add person says "Admins only" | The signed-in user is not an active admin in `profiles` | profiles row for that user |
+| Add person says Supabase refused the hidden sign-in address | `AUTH_DOMAIN` is not accepted | `config.js` |
+| People opens with a banner or says `column profiles.last_name does not exist` | The database upgrade (PROMPTS.md I1) has not been run | people.html (`needsDb` banner); PROMPTS.md I1 |
 | Signed out unexpectedly after a while | Idle sign-out (default 60 min) | `IDLE_MINUTES` in config.js |
 | People shows nothing / create fails | `manage-users` not deployed, or the database prompts (PROMPTS.md I) not run | Edge Functions page; `fn()` in people.html |
 | Scan page does not remember choices | `item_aliases` / `supplier_aliases` tables not created (PROMPTS.md K), or the supplier on the receipt changed | `pick()` in scan.html |
@@ -130,7 +135,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 
 `#app` page content - `#msg` message bar - `#nav` menu - `#badge`/`#n` Tasks badge - `#hb` hamburger button (phones) - `#pfb`/`#pmenu` profile button and menu - `.xdel` any delete button - `.del` remove a not-yet-saved line - `.ed` / `.ed2` / `.edv` edit buttons (history line / new line / delivery) - `[data-enter]` which button Enter should click - `[data-t]` hover tooltip text - `#sv` Save order (log) - `#sv2` Save order (scan) - `#al` Add line - `#nsa`/`#nka` inline add supplier/SKU - `#hq #hs #hst #hrs` history search, supplier, status, reset.
 
-## 8. Function index (generated Nov 25 2026; line numbers move when code changes)
+## 8. Function index (generated Nov 30 2026; line numbers move when code changes)
 
 | File | Line | Name | Kind |
 |---|---|---|---|
@@ -196,6 +201,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `people.html` | 41 | `tempPw` | value/arrow function |
 | `people.html` | 42 | `pname` | value/arrow function |
 | `people.html` | 44 | `fn()` | function |
-| `people.html` | 50 | `peoplePage()` | function |
+| `people.html` | 64 | `checkSetup()` | function |
+| `people.html` | 84 | `peoplePage()` | function |
 
 (Regenerate by searching each file for lines starting with `function`, `async function`, `const` or `let`.)

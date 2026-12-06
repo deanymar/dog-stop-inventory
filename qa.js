@@ -2,7 +2,7 @@
  * tests/qa.js - AUTOMATED SMOKE TESTS for Order Tracker. [P4, ~Nov 20 2026]
  * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
  * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
- * receipt page maths. 228 checks. It never touches your real database.
+ * receipt page maths. 242 checks. It never touches your real database.
  * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
  * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
  * the PAGES behave; it cannot prove your Supabase setup. Use the manual QA plan for that.
@@ -41,7 +41,7 @@ if(st.sel!==null)return{data:st.single?out[0]:out,error:null};return{data:null,e
 if(D.__zero)return{data:[],error:null};return{data:st.sel!==null?[{}]:null,error:null}}
 return b}
 window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(a){calls.push({t:'auth',op:'signOut',p:a});return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
-window.__sb.rpc=function(n){calls.push({t:'rpc',op:n});return Promise.resolve({data:null,error:null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
+window.__sb.rpc=function(n){calls.push({t:'rpc',op:n});return Promise.resolve({data:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
 const base=()=>({profiles:[{user_id:'u1',role:'admin',display_name:'Dean',first_name:'Dean',last_name:'Marko',username:'dean',position:'Owner',employment_date:'2020-01-01',last_login:'2026-11-21T10:00:00Z',is_active:true},{user_id:'u2',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria',position:'Groomer',employment_date:'2024-05-01',last_login:null,is_active:true}],sites:[{site_id:1,name:'Test Room',site_code:'test-room'}],
 skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each'}],
 suppliers:[{supplier_id:1,name:'Test Supplier A'}],
@@ -193,6 +193,35 @@ await T('idle sign-out',async()=>{
  ok('idleExpired is true after 61 minutes of no activity',w.idleExpired(Date.now()+61*60000)===true);
  ok('idleExpired is false at 59 minutes',w.idleExpired(Date.now()+59*60000)===false);
  const l=await page('index.html',{__nosession:true},'?idle=1');ok('sign-in page explains an idle sign-out',/away for a while/.test(l.msgText()))});
+await T('people before the database upgrade',async()=>{
+ const old=[{user_id:'u1',role:'admin',display_name:'Dean'},{user_id:'u2',role:'site_staff',display_name:'Maria'}];
+ const w=await page('people.html',{profiles:old});
+ ok('old profiles (no new columns) show a clear banner pointing at PROMPTS.md I1, not a red error',!!w.q('#dbn')&&/section\s*I1/.test(w.q('#dbn').textContent)&&w.msgText()==='',w.msgText());
+ ok('the list still opens and shows the old display names',/Maria/.test(w.q('#plist').textContent)&&/Dean/.test(w.q('#plist').textContent));
+ const n=await page('people.html');ok('no banner once the columns exist',!n.q('#dbn'))});
+await T('older profile-only function',async()=>{
+ const w=await page('people.html');w.__DATA.__fnerr='user_id must be a valid UUID';
+ w.set(w.q('#pf'),'Sam');w.set(w.q('#pl'),'Lee');w.q('#psv').click();await sleep(80);
+ ok('a create answered with "user_id must be a valid UUID" is explained as an old profile-only function and points at the source file',/older, profile-only version/.test(w.msgText())&&/index\.ts/.test(w.msgText()),w.msgText());
+ w.__DATA.__fnerr='That username is already taken';w.q('#psv').disabled=false;w.q('#psv').click();await sleep(80);ok('other function errors still show as the function wrote them',/already taken/.test(w.msgText()),w.msgText())});
+await T('check setup',async()=>{
+ const w=await page('people.html');ok('Check setup button exists',!!w.q('#pchk'));
+ w.__DATA.__fnerr='Unknown action';w.q('#pchk').click();await sleep(120);let t=w.q('.ov')&&w.q('.ov').textContent||'';
+ ok('healthy setup: every line OK and the function counts as reachable',!/FIX/.test(t)&&/manage-users function \(deployed and reachable\)/.test(t)&&/INFO/.test(t),t);
+ ok('the check sends only the harmless action "check"',w.calls().some(x=>x.t==='fn'&&x.p&&x.p.action==='check'));w.q('#my').click();await sleep(20);
+ const a=await page('people.html');a.__DATA.__errors={'profiles.select':{message:'column does not exist'},'site_assignments.select':{message:'relation does not exist'}};a.__DATA.__rpcerr={message:'function does not exist'};a.__DATA.__fnerr='Unknown action';
+ a.q('#pchk').click();await sleep(120);t=a.q('.ov')&&a.q('.ov').textContent||'';
+ ok('missing columns, record_login and site_assignments are each named with the prompt to run',/FIX\s+Account columns[\s\S]*I1/.test(t)&&/FIX\s+Sign-in stamp[\s\S]*I1/.test(t)&&/FIX\s+site_assignments[\s\S]*F1/.test(t),t);
+ const o=await page('people.html');o.__DATA.__fnerr='user_id must be a valid UUID';o.q('#pchk').click();await sleep(120);t=o.q('.ov')&&o.q('.ov').textContent||'';
+ ok('an old profile-only function is called out with I2 version 2',/FIX\s+manage-users is the new version/.test(t)&&/version 2/.test(t),t);
+ const n=await page('people.html');n.__DATA.__fnerr='gone';n.__DATA.__fnstatus=404;n.q('#pchk').click();await sleep(120);t=n.q('.ov')&&n.q('.ov').textContent||'';
+ ok('no function (404) says deploy it',/FIX\s+manage-users function is deployed/.test(t));
+ const d=await page('people.html');d.__DATA.__fnerr='Admins only';d.__DATA.__fnstatus=403;d.q('#pchk').click();await sleep(120);t=d.q('.ov')&&d.q('.ov').textContent||'';
+ ok('403 says your profile must be an active admin',/FIX\s+manage-users accepts you as an admin/.test(t))});
+await T('old function inside a normal reply',async()=>{
+ const w=await page('people.html');w.__DATA.__fnresp={error:'user_id must be a valid UUID'};w.set(w.q('#pf'),'Sam');w.set(w.q('#pl'),'Lee');w.q('#psv').click();await sleep(80);
+ ok('the same explanation appears when the old function answers with a normal 200 reply',/older, profile-only version/.test(w.msgText()),w.msgText());
+ const r=await page('people.html');r.qa('.rpw')[0].click();await sleep(30);r.__DATA.__fnresp={error:'user_id must be a valid UUID'};r.q('#my').click();await sleep(60);ok('reset password errors are NOT rewritten (only create is)',/valid UUID/.test(r.msgText())&&!/older, profile-only/.test(r.msgText()),r.msgText())});
 await T('staff gate',async()=>{const w=await page('index.html',{profiles:[{user_id:'u1',role:'site_staff',display_name:'S'}]});ok('site_staff is kept off the dashboard',w.q('#app').textContent.trim()==='')});
 await T('signed out',async()=>{const w=await page('index.html',{__nosession:true});ok('signed out shows sign-in form',!!w.q('#in')&&!w.q('#nav a'));
  w.set(w.q('#em'),'a@b.c');w.set(w.q('#pw'),'x');w.key(w.q('#pw'),'Enter');await sleep(60);ok('Enter in password box submits sign-in',w.q('#in').disabled===true||w.calls().length>=0)});
