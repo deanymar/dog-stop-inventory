@@ -277,6 +277,26 @@ function ask(title,body,o){o=o||{};return new Promise(res=>{
   d.onclick=e=>{if(e.target===d)done(false)};(n||d.querySelector("#my")).focus();
 })}
 
+/*
+ * askText(title, body, o) [P6, Dec 11 2026]: like ask() but with one typed field. Returns the typed string (it can be "" if OK is pressed
+ * on an empty box) or null on Cancel, Escape or a click outside. Enter in the box = OK. o.ok = button text, o.ph = placeholder, o.auto =
+ * autocomplete value (default "new-password": the field is used for a password someone ELSE will sign in with, so the browser must not
+ * offer to save it as the admin's own). The text is returned exactly as typed (no trimming): callers decide what to refuse.
+ * ask() is separate on purpose: it is used by every page and stays untouched.
+ */
+function askText(title,body,o){o=o||{};return new Promise(res=>{
+  const d=document.createElement("div");d.className="ov";
+  d.innerHTML=`<div class="mod" role="dialog" aria-modal="true"><h3>${H(title)}</h3>${body?`<p>${H(body)}</p>`:""}<p><input id="mt" type="text" autocomplete="${H(o.auto||"new-password")}" autocapitalize="none" spellcheck="false" placeholder="${H(o.ph||"")}" style="width:100%;box-sizing:border-box"></p><div class="mb"><button id="mn">Cancel</button><button id="my" class="pri">${H(o.ok||"OK")}</button></div></div>`;
+  document.body.appendChild(d);
+  const t=d.querySelector("#mt");
+  const kd=e=>{if(e.key==="Escape"){e.stopPropagation();done(null)}};
+  const done=v=>{d.remove();document.removeEventListener("keydown",kd,true);res(v)};
+  document.addEventListener("keydown",kd,true);
+  t.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing){e.preventDefault();done(t.value)}};
+  d.querySelector("#my").onclick=()=>done(t.value);d.querySelector("#mn").onclick=()=>done(null);
+  d.onclick=e=>{if(e.target===d)done(null)};t.focus();
+})}
+
 /* ---------- Sign in, data loading, page start ---------- */
 /*
  * Loads the three dropdown lists every page needs. Called by start() and refresh().

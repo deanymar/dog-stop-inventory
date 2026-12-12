@@ -51,7 +51,7 @@ Severity is a judgement. **Status:** fixed (with the file or setting), open, dec
 | F17 | Deployed `send-alerts` differs from the docs: no admin-user path, no `CRON_SECRET`, no stock alerts, no rounding. Dashboard Send buttons probably fail; nothing schedules it (pg_cron not enabled) | medium | Reconcile code with the docs; accept an admin JWT and check the role; never put the secret key in the browser; commit source to `supabase/functions/send-alerts/` |
 | F13 | `manage-users` `set_active` can half-apply (profile off, ban fails). F4 limits the harm | medium | Make both steps succeed or report which failed |
 | F18 | Failed insert after a successful Slack post causes repeat Slack messages; no logging | low-med | Insert first or record before posting; add logging |
-| F22 | "Require current password when updating" is off. Turning it on without a page change breaks Change password (seen Dec 11) | med-low | Account page must ask for the current password first, then turn the setting on |
+| F22 | "Require current password when updating" is off. Turning it on without a page change breaks Change password (seen Dec 11) | med-low | **Fixed in code; closed once the setting is on and the live test passes.** Account page now sends `current_password` (branch `feature/admin-chosen-temp-password`, D44). After the deploy: turn the setting on, test right / wrong / empty current password |
 | F27 | Captcha off; usernames guessable (AUTH_DOMAIN is public); about 360 guesses/hour/IP | low-med | Add captcha (needs site change) |
 | F26 | Server-side session limits are paid-plan only; only the browser 60-min idle timer exists | low | Accept or upgrade |
 
@@ -89,6 +89,7 @@ Dean tested on Dec 11 2026 (test accounts, three checks: purchaser stock include
 - That the `006` indexes and the unique supplier name rule exist (reported run, not re-queried).
 - Per-function ACL on the `dashboard_*` functions after `002`.
 - F22 is open again: Dean switched "Require current password when updating" on to test, the Account page has no field for it, so it was switched back off. It goes on once the page asks for the current password.
+- F22 [Dec 11 2026]: the Account page now asks for the current password (code merged = fixed in code). Still to do by Dean after the Pages deploy: switch the setting on, then run the three-way live test (right, wrong, empty). If any result is off, switch it off and report: fallback options are a direct `PUT /auth/v1/user` or upgrading supabase-js.
 
 ## Next
 Send-alerts source into the repo, `manage-users` compared with the deployed copy, Account page current-password step, schema dump

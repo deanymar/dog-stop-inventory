@@ -44,6 +44,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Update/delete that must change a row | `app.js`: `D()` |
 | Every trash button | `app.js`: `bindDel()`, pre-checks in `USE`; deleting a site with data: `cascadeSite()` |
 | Confirmation window | `app.js`: `ask()` |
+| Confirmation window with a typed field (temporary password on Reset) | `app.js`: `askText()` (returns the text, `""` if empty, `null` on Cancel/Escape) |
 | Enter key rule, Escape, profile menu toggle | `app.js` (listeners near `bindDel`) |
 | Chart hover box | `app.js` (`tip`, `tt`); points marked `data-t` in `index.html` `line()` |
 | QR address format | `app.js`: `sitePath()`; images made in `sites.html` |
@@ -65,7 +66,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `sites.html` | `sites` | `sites` (add, delete) |
 | `setup.html` | lists | `suppliers`, `skus` (add, delete) |
 | `site.html` | `orders` (+ `order_lines`), `inventory_records`, `usage_events` | `usage_events` (add, delete), `inventory_records` (add, edit, delete) |
-| `account.html` | `S.me` (profile loaded by app.js) | your password only (Supabase Auth) |
+| `account.html` | `S.me` (profile loaded by app.js) | your password only (Supabase Auth; sends `current_password` too, F22) |
 | `people.html` | `profiles`, `site_assignments` | `profiles` (edit), `site_assignments`; Edge Function `manage-users` (create, reset_password, set_active) |
 
 ## 4. Data flows (follow these when debugging)
@@ -169,14 +170,15 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` | 255 | `TRASH` | value/arrow function |
 | `app.js` | 261 | `sitePath()` | function |
 | `app.js` | 269 | `ask()` | function |
-| `app.js` | 284 | `loadData()` | function |
-| `app.js` | 291 | `PAGE` | value/arrow function |
-| `app.js` | 295 | `refresh()` | function |
-| `app.js` | 299 | `badge()` | function |
-| `app.js` | 311 | `toEmail()` | function |
-| `app.js` | 312 | `login()` | function |
-| `app.js` | 327 | `NAV` | value/arrow function |
-| `app.js` | 333 | `start()` | function |
+| `app.js` | 287 | `askText()` | function |
+| `app.js` | 304 | `loadData()` | function |
+| `app.js` | 311 | `PAGE` | value/arrow function |
+| `app.js` | 315 | `refresh()` | function |
+| `app.js` | 319 | `badge()` | function |
+| `app.js` | 331 | `toEmail()` | function |
+| `app.js` | 332 | `login()` | function |
+| `app.js` | 347 | `NAV` | value/arrow function |
+| `app.js` | 353 | `start()` | function |
 | `index.html` | 28 | `dash()` | function |
 | `index.html` | 38 | `line()` | function |
 | `index.html` | 49 | `draw()` | function |
@@ -193,15 +195,16 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `sites.html` | 31 | `sitesPage()` | function |
 | `setup.html` | 30 | `setupPage()` | function |
 | `site.html` | 30 | `sitePage()` | function |
-| `account.html` | 32 | `accountPage()` | function |
+| `account.html` | 35 | `accountPage()` | function |
 | `people.html` | 37 | `ACC` | value/arrow function |
 | `people.html` | 38 | `ACCHELP` | value/arrow function |
 | `people.html` | 39 | `KEY` | value/arrow function |
 | `people.html` | 40 | `EDITING` | value/arrow function |
-| `people.html` | 41 | `tempPw` | value/arrow function |
-| `people.html` | 42 | `pname` | value/arrow function |
-| `people.html` | 44 | `fn()` | function |
-| `people.html` | 64 | `checkSetup()` | function |
-| `people.html` | 84 | `peoplePage()` | function |
+| `people.html` | 44 | `tempPw` | value/arrow function |
+| `people.html` | 46 | `chosenPw` | value/arrow function |
+| `people.html` | 47 | `pname` | value/arrow function |
+| `people.html` | 49 | `fn()` | function |
+| `people.html` | 69 | `checkSetup()` | function |
+| `people.html` | 89 | `peoplePage()` | function |
 
 (Regenerate by searching each file for lines starting with `function`, `async function`, `const` or `let`.)
