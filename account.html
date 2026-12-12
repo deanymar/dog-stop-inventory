@@ -24,7 +24,10 @@
  * Sections: a profile header (initials, position, how long you have worked here, access badge); your details (read-only - only an admin
  * can change them on People, because letting people edit their own row would also let them edit their own access level); the sites you
  * can use; Change password with a strength hint; Sign out of other devices; and a placeholder for two-step verification.
- * Password change uses supabase.auth.updateUser({password}). SIGN OUT OTHER DEVICES uses supabase.auth.signOut({scope:"others"}) and the
+ * Password change uses supabase.auth.updateUser({password, current_password}) [Dec 11 2026, closes F22]: the old password is asked for first, so the
+ * Supabase setting "Require current password when updating" can be on. supabase-js 2.45.4 (auth-js 2.65.0) copies every field of updateUser into
+ * the PUT /user body, so current_password reaches the server although the docs list a newer version; the live test after deploy proves it.
+ * The button stays disabled until all three boxes are filled and the two new passwords match. Server refusals are shown as sent. SIGN OUT OTHER DEVICES uses supabase.auth.signOut({scope:"others"}) and the
  * "everywhere" button uses scope "global" (supabase-js docs, auth.signOut). Those two are the quick answer to "I think someone has my password".
  * Minimum 8 characters is a house rule; the strength hint is only advice (length and mixed case and digits), not a guarantee.
  * Last sign-in comes from profiles.last_login, stamped by the record_login() database function at sign-in.
@@ -38,16 +41,16 @@ function accountPage(){
   `<div class="card"><div class="hero"><span class="av big">${H(ini(S.me.name||S.me.username))}</span><div><h2 style="margin:0">${H(S.me.name||"Your account")}</h2><div class="m">${H(p.position||"")}${p.position&&ten?" · ":""}${ten?H(ten)+" here":""}</div><span class="pill ${role==="admin"?"adm":""}">${H(SHORT[role]||role)}</span></div></div></div>
   <div class="card"><h2>Your details</h2><table>${row("Username",S.me.username)}${row("Position",p.position)}${row("Employed since",p.employment_date)}${row("Access",ACC[role]||role)}${row("Last sign-in",p.last_login?new Date(p.last_login).toLocaleString():"")}${row("User ID",S.me.id)}</table></div>
   <div class="card"><h2>Sites you can use</h2><div>${sites}</div></div>
-  <div class="card"><h2>Change password</h2><div class="g" data-enter="#cp"><label>New password<input id="p1" type="password" autocomplete="new-password"></label><label>Type it again<input id="p2" type="password" autocomplete="new-password"></label></div><p class="m">At least 8 characters. <b id="pm"></b></p><p><button class="pri" id="cp" disabled>Change password</button></p></div>
+  <div class="card"><h2>Change password</h2><div class="g" data-enter="#cp"><label>Current password<input id="p0" type="password" autocomplete="current-password"></label><label>New password<input id="p1" type="password" autocomplete="new-password"></label><label>Type it again<input id="p2" type="password" autocomplete="new-password"></label></div><p class="m">At least 8 characters. <b id="pm"></b></p><p><button class="pri" id="cp" disabled>Change password</button></p></div>
   <div class="card"><h2>Where you are signed in</h2><p class="m">If you think someone else has your password, change it above, then sign out everywhere.</p><p><button id="so">Sign out other devices</button> <button id="sg">Sign out everywhere</button></p></div>
   <div class="card"><h2>Two-step verification</h2><p class="m">Not set up yet. This is planned: after your password you will be asked for a second code, so a stolen password alone cannot get in.</p></div>`;
-  const chk=()=>{const v=$("#p1").value;$("#cp").disabled=!(v.length>=8&&v===$("#p2").value);
+  const chk=()=>{const v=$("#p1").value;$("#cp").disabled=!($("#p0").value&&v.length>=8&&v===$("#p2").value);
     const st=!v?["",""]:v.length<8?["Too short","var(--d)"]:(v.length>=12&&/[a-z]/.test(v)&&/[A-Z]/.test(v)&&/\d/.test(v)?["Strong","var(--a)"]:["OK. Longer with capitals and numbers is stronger","var(--w)"]);
     $("#pm").textContent=st[0];$("#pm").style.color=st[1]};
-  $("#p1").oninput=chk;$("#p2").oninput=chk;
-  $("#cp").onclick=async()=>{$("#cp").disabled=true;const{error}=await sb.auth.updateUser({password:$("#p1").value});
+  $("#p0").oninput=chk;$("#p1").oninput=chk;$("#p2").oninput=chk;
+  $("#cp").onclick=async()=>{$("#cp").disabled=true;const{error}=await sb.auth.updateUser({password:$("#p1").value,current_password:$("#p0").value});
     if(error){msg(error.message,1);chk();return}
-    msg("Password changed.");$("#p1").value="";$("#p2").value="";chk()};
+    msg("Password changed.");$("#p0").value="";$("#p1").value="";$("#p2").value="";chk()};
   $("#so").onclick=async()=>{if(!await ask("Sign out of other devices?","Anyone signed in as you on another phone or computer will have to sign in again. This device stays signed in.",{ok:"Sign out others",safe:true}))return;
     const{error}=await sb.auth.signOut({scope:"others"});error?msg(error.message,1):msg("Other devices were signed out.")};
   $("#sg").onclick=async()=>{if(!await ask("Sign out everywhere?","Every device, including this one, will be signed out.",{ok:"Sign out everywhere",safe:true}))return;
