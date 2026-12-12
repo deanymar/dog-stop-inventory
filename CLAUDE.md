@@ -51,7 +51,10 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
 - Work on a branch, never commit straight to `main` (it's production). Small commits, one feature each.
 - Dean merges. Don't push or merge to `main` unless he says so.
 
+## Security review (in progress)
+- `supabase/SECURITY_REVIEW.md` tracks the review of RLS, grants, SECURITY DEFINER functions, Edge Functions and secrets. Read it before touching policies, functions or auth, and add findings or fixes there.
+- Anything committed under `supabase/` must be **structure only**: no secrets, no production rows, no personal data (staff names and usernames count).
+
 ## Known gaps (as of Dec 2026)
 - Database schema/policies exist only in Supabase, not in git. The goal is `supabase/schema.sql` from `supabase db dump`.
 - `send-alerts` Edge Function source is not in the repo (only `manage-users` is).
-- `HANDOFF.md` is referenced in README but doesn't exist.

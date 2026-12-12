@@ -1,5 +1,7 @@
 # PROMPTS.md - the original request and every prompt used
 
+> **Frozen Dec 11 2026 (P6, decision D40).** History only. New database changes are SQL files in `supabase/migrations/`. Sections marked "not yet run" are unconfirmed: check the live database before assuming any of them exist (README section 12, item 3).
+
 Use this to go back. Sections A to F are what was given to the **Supabase AI assistant** (in the order they were used). Section G is **new and not yet run** (Slack alerts). Always start a prompt with "Show me the SQL first. Do not run it until I confirm." and read the SQL before confirming.
 
 Approximate dates: P1 ~Nov 16-17 2026, P3 ~Nov 17-19, P4 ~Nov 19-20 (see README, "How dates are given").

@@ -1,10 +1,12 @@
 # Order Tracker (The Dog Stop inventory) - README
 
 Everything you need to understand, rebuild or hand this project to a software engineer.
-Companion files: **CODE_MAP.md** (where every piece of logic lives and what to check when something breaks) and **PROMPTS.md** (the original request and every prompt given to the Supabase AI, word for word).
+Companion files: **CODE_MAP.md** (where every piece of logic lives and what to check when something breaks), **PROMPTS.md** (the original request and every prompt given to the Supabase AI, word for word; frozen as of Dec 11 2026) and **CLAUDE.md** (the brief Claude Code reads at the start of every session).
+
+> **Since Dec 11 2026 (P6)** the project is developed with **Claude Code** in VS Code on a local git clone: work on a branch, run the tests, open a pull request, merge to `main` (= live). Database changes are SQL files in `supabase/migrations/`, not new PROMPTS.md sections. See sections 9 and 10.
 
 > **How dates are given.** The whole project was built in one conversation with Claude between roughly **Nov 16 and Nov 20, 2026**. Exact timestamps were not recorded, so decisions are tagged with a phase and an approximate date:
-> **P1** planning and data model (~Nov 16-17) - **P2** first working app (~Nov 17) - **P3** fixes from your QA testing (~Nov 17-19) - **P4** page split, on-screen popups, receipt page (~Nov 19-20).
+> **P1** planning and data model (~Nov 16-17) - **P2** first working app (~Nov 17) - **P3** fixes from your QA testing (~Nov 17-19) - **P4** page split, on-screen popups, receipt page (~Nov 19-20) - **P5** accounts, Slack, stock alerts, security (~Nov 21-30) - **P6** Claude Code, git workflow, security review (Dec 11 on).
 > Treat the dates as approximate; the order of events is reliable.
 
 ---
@@ -47,12 +49,16 @@ A small web app for tracking supplier orders and stock at physical locations.
    v
  Supabase project:  Auth (logins)  +  Postgres database  +  Row Level Security (who may see/change what)
 
- Planned, not built yet:  Supabase Edge Function (daily check) -> Slack message
+ Supabase Edge Functions (server code, holds the secrets):
+   manage-users  (create logins, reset passwords, turn accounts off)  source: supabase/functions/manage-users/
+   send-alerts   (Slack messages, manual button + daily schedule)   source: NOT in the repo yet (copy it from the dashboard)
 ```
 
 **Why this shape [P2].** You wanted HTML files you could put on GitHub and connect to Supabase. A static site has nothing to host or patch. All real protection is in Supabase's Row Level Security, because anything in the browser can be read by a visitor.
 
-## 4. Files (put all at the top level of the repo)
+## 4. Files
+
+The website files sit at the top level of the repo (GitHub Pages serves `main` root). Everything else is in folders.
 
 | File | Page / role |
 |---|---|
@@ -70,23 +76,28 @@ A small web app for tracking supplier orders and stock at physical locations.
 | `style.css` | All styling |
 | `config.js` | Supabase URL and publishable key (the only file to edit when moving projects) |
 | `supabase/functions/manage-users/index.ts` | Edge Function source (create logins, reset passwords, turn accounts off); deployed in Supabase, not on GitHub Pages |
-| `README.md`, `CODE_MAP.md`, `PROMPTS.md`, `HANDOFF.md` | Documentation; HANDOFF.md briefs a new chat |
-| `tests/qa.js` | Automated smoke tests (see the header of the file) |
+| `README.md`, `CODE_MAP.md`, `PROMPTS.md` | Documentation (PROMPTS.md is history only from P6 on) |
+| `CLAUDE.md` | Brief for Claude Code: stack, hard rules, how to verify, git workflow. Replaces the old HANDOFF.md idea |
+| `.claude/settings.json`, `.claude/commands/` | Claude Code permissions (push to `main` blocked, `.env` unreadable) and the `/feature`, `/check`, `/docs` commands |
+| `tests/qa.js`, `tests/package.json` | Automated smoke tests: `cd tests && npm install && npm test` |
+| `.github/workflows/qa.yml` | Runs the tests on every pull request and push to `main` (GitHub > Actions tab) |
+| `supabase/migrations/` | SQL database changes, one numbered file each, from P6 on |
+| `supabase/SECURITY_REVIEW.md` | Status and findings of the Supabase security review |
 
-No build step, no npm. Open any file in a text editor.
+No build step and no npm for the website itself. npm is used only inside `tests/`.
 
 ## 5. Rebuild from scratch (disaster recovery)
 
 1. **Supabase:** create a project. Run the prompts in `PROMPTS.md` in order (sections A to F) in the Supabase SQL assistant, always asking it to *show the SQL first*. Check each result against section 6 below.
 2. **Auth:** Authentication > Users > Add user (email + password, auto-confirm). Insert a row in `profiles` with that user's id and role `admin`.
 3. **Config:** put the new Project URL and publishable key in `config.js`.
-4. **GitHub:** create a public repo, upload every file in section 4 at the top level.
+4. **GitHub:** create a public repo and push this repo to it (`git push`), keeping the folder layout in section 4.
 5. **Pages:** repo Settings > Pages > Deploy from a branch > `main` / root. Wait about two minutes.
 6. **Supabase URL settings:** Authentication > URL Configuration: set Site URL to your Pages address.
 7. **Data:** sign in, then Setup (suppliers, SKUs) and Sites. Print QR labels from the Sites page **after** the address is final (the QR code contains the address).
 8. **Test:** run the QA plan.
 
-If only the website broke: re-upload the files (GitHub keeps full history under Commits; use "Revert" or open an old commit to copy a file back).
+If only the website broke: revert the bad commit (`git revert <commit>`, or the Revert button on the merged pull request on GitHub) and push. Every change is in git history.
 
 ## 6. Database as intended
 
@@ -194,10 +205,14 @@ If only the website broke: re-upload the files (GitHub keeps full history under 
 | D35 | P5 | Idle sign-out after 60 minutes (`IDLE_MINUTES` in config.js) | First slice of the security work; protects an unattended counter computer. A browser timer only: the database rules are the real protection |
 | D36 | P5 | Security is staged: (1) settings and audit (PROMPTS.md S), (2) audit log, (3) two-step verification once a method is chosen. Two-step is NOT built yet | Two-step touches every database policy; it needs one decision from you and a careful rollout so nobody is locked out |
 | D37 | P5 | `manage-users` is hand-written source in the repo (`supabase/functions/manage-users/index.ts`) and pasted into the dashboard, instead of being generated by an AI prompt | The AI-generated version was profile-only and failed with "user_id must be a valid UUID" on Add person; writing it removes the guesswork. It also checks the caller is an active admin BEFORE any admin call |
+| D38 | P6, Dec 11 2026 | Develop with Claude Code on a local git clone: branch -> tests -> pull request -> merge. `CLAUDE.md` briefs every session; `.claude/settings.json` blocks direct pushes to `main` and reading `.env`; GitHub Actions runs the tests on each pull request | `main` is the live site. Uploading files one by one let mismatched versions go live (the hamburger incident) and left no review step |
+| D39 | P6, Dec 11 2026 | Tests moved to `tests/` with a `package.json`; the hardcoded chat path removed; failures now exit with an error. `index.ts` moved to `supabase/functions/manage-users/` | The repo did not match its own docs, and the tests could not run outside the original chat sandbox |
+| D40 | P6, Dec 11 2026 | Database changes go in `supabase/migrations/NNN_name.sql` (reviewed, run by Dean, then committed); PROMPTS.md is frozen as history | A prompt does not say what SQL actually ran. Git should show what the database looks like |
+| D41 | P6, Dec 11 2026 | Removed the unused Slack Bolt starter template | Slack runs through the `send-alerts` Edge Function (D29, D32). The template's own agent rules ("no code comments") contradicted this repo's style |
 
 ## 9. Testing
 
-**Automated:** `tests/qa.js` (242 checks, simulated browser and fake database) passed on Nov 21 2026 (242 checks: pages, hamburger, accounts, People and Account redesign, idle sign-out, usage tracking, learning loop, Send to Slack, export, stock card, app-name link). It cannot test your real Supabase rules.
+**Automated:** run `cd tests && npm install && npm test` (Node 18+). It exits with an error if any check fails, and GitHub Actions runs it on every pull request (P6). `tests/qa.js` (242 checks, simulated browser and fake database) passed on Nov 21 2026 (242 checks: pages, hamburger, accounts, People and Account redesign, idle sign-out, usage tracking, learning loop, Send to Slack, export, stock card, app-name link). It cannot test your real Supabase rules.
 
 **Manual:** use the QA plan (link in section 2). Parts that matter most: Part 7 (alerts) and Part 6 (building the lead-time history). The alert logic was **verified working** on test data: T-004 arrived late (15 days vs baseline 12, 3 over) and T-005 in transit overdue, while Supplier B and a different SKU correctly produced no alert.
 
@@ -205,7 +220,7 @@ Note: QA parts written before Nov 20 assume the old single-page app (`#site-test
 
 ## 10. Operations
 
-- **Change the app:** edit files, upload to GitHub (Add file > Upload files, same names overwrite), wait ~1 minute, hard reload (Cmd+Shift+R). **Upload every changed file, including `style.css` and `app.js` together.** GitHub Pages can serve an old file for up to about 10 minutes, so a new `app.js` can briefly run with an old `style.css` (this is how the hamburger once appeared on a desktop). To check what is really live, open `https://<you>.github.io/<repo>/style.css` in the browser and search the text for `.hb`.
+- **Change the app (P6):** in Claude Code, `/feature <what you want>` -> it branches, plans, builds, tests and updates the docs -> push the branch, open a pull request, wait for the green QA check, merge. Live ~1 minute later; hard reload (Cmd+Shift+R). One merge ships all changed files together, which avoids the old mixed-version problem below. (Before P6: files were uploaded one by one on GitHub.) GitHub Pages can serve an old file for up to about 10 minutes, so a new `app.js` can briefly run with an old `style.css` (this is how the hamburger once appeared on a desktop). To check what is really live, open `https://<you>.github.io/<repo>/style.css` in the browser and search the text for `.hb`.
 - **Add a user:** Supabase > Authentication > Users > Add user, then a `profiles` row (role, display name). Site staff also need `site_assignments` rows.
 - **Change the alert grace days:** edit the one row in `app_settings`.
 - **Free Supabase plan:** projects pause after one week of inactivity (shown on the pricing page you saw). Move to a paid plan before real data goes in and confirm backups.
@@ -214,6 +229,8 @@ Note: QA parts written before Nov 20 assume the old single-page app (`#site-test
 ## 11. Known issues and not built
 
 - Order header (number, supplier, site, date) cannot be edited; delete and re-enter.
+- **Database structure is not in git.** Tables, views, functions and RLS policies exist only in Supabase, and several PROMPTS.md sections say "not yet run", so the docs cannot prove what is live. Fix: security review (supabase/SECURITY_REVIEW.md), then `supabase/schema.sql`.
+- `send-alerts` Edge Function source is not in the repo (only in the Supabase dashboard, which has no version history).
 - Slack alerts: manual buttons work. The AUTOMATIC daily run and the stock-level alerts need PROMPTS.md sections N, O and P run in Supabase. Email alerts are not built.
 - No in-app user creation (invite from the Supabase dashboard).
 - Accounts, People and the usage log are **written but need their database prompts run first** (PROMPTS.md sections I and J) and the `manage-users` Edge Function deployed.
@@ -227,10 +244,14 @@ Note: QA parts written before Nov 20 assume the old single-page app (`#site-test
 
 ## 12. Roadmap
 
-1. Slack alerts (PROMPTS.md G), then an Alerts settings page for the manager.
-2. Account page (name, password).
-3. Order header editing.
-4. Optional: API-based receipt scanning, with an "AI usage" card fed by a log table.
+Updated Dec 11 2026 (P6). Slack alerts and the Account page from the old list are built.
+
+1. **Supabase security review** (RLS, grants, SECURITY DEFINER functions, Edge Functions, secrets), one artifact at a time. Status in `supabase/SECURITY_REVIEW.md`.
+2. **Database structure into git:** sanitized `supabase/schema.sql` (structure only, never data), and `send-alerts` source into `supabase/functions/send-alerts/`.
+3. Confirm which "not yet run" PROMPTS.md sections (I, J, K, L, N, O, P, Q, S) are actually live; record the answer in section 6.
+4. Two-step verification (decision needed, see Security above).
+5. Order header editing.
+6. Optional: API-based receipt scanning.
 
 ## 13. Sources (where information came from)
 
