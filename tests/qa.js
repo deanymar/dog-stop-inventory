@@ -304,4 +304,4 @@ ok('no browser confirm()/alert() left in any file',!files.some(f=>/[^.\w]confirm
 ok('no leftover hash routing or old boot()/route()',!files.some(f=>/location\.hash|[^\w]route\(|[^\w]boot\(/.test(fs.readFileSync(root+f,'utf8').replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,''))));
 ok('no unhandled promise rejections during the run',rej.length===0,rej.join('|'));
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
-console.log('\n'+pass+' / '+R.length+' passed');process.exit(0)})();
+console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
