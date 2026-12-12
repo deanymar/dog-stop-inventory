@@ -4,6 +4,7 @@ Order Tracker for The Dog Stop: order logging, lead-time alerts, per-site stock 
 Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain trade-offs briefly; don't over-engineer.
 
 ## Read before changing anything
+- `CONTRIBUTING.md`: branching, where each kind of change goes, deploy order, PR rules.
 - `CODE_MAP.md`: which file/function owns what, page -> table matrix, data flows, symptom -> cause table. **Check it first.**
 - `README.md`: architecture, intended database (section 6), business rules (7), decision log D1-D37 (8). Don't reverse a logged decision without saying so.
 - `PROMPTS.md`: history of database changes made via the Supabase AI assistant. Many sections say "written, not yet run": **don't assume a table, view or column from those sections exists.**
@@ -47,9 +48,14 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
 3. For UI changes, serve locally (`npx serve .` from repo root) and look at it, phone width included.
 4. Update `CODE_MAP.md` (sections 2-3, function index) and add a decision row to README section 8 if a decision was made. The `/docs` command does this.
 
-## Git workflow
-- Work on a branch, never commit straight to `main` (it's production). Small commits, one feature each.
-- Dean merges. Don't push or merge to `main` unless he says so.
+## Git workflow (full process: CONTRIBUTING.md)
+- **Every new request starts with triage** (CONTRIBUTING sections 1-3): branch type and name, which layer/files it belongs in, which deploy
+  targets it touches (website / database / Edge Function), deploy order, decisions affected. Show that to Dean *before* coding and
+  recommend one option. `/feature` does this; `/hotfix` for production breakage.
+- Branches: `<type>/<kebab-name>`, types `feature fix db security docs chore hotfix`, short-lived, off the latest `main`.
+- Never commit straight to `main` (it's production). Conventional Commit messages. PRs use the template; squash-merge.
+- After a PR is merged, clean up: `/cleanup` (switch to `main`, pull, prune, delete the merged local branch). GitHub deletes the remote branch itself.
+- Dean merges and runs database/function deploys. Don't push to or merge into `main` unless he says so.
 
 ## Security review (in progress)
 - `supabase/SECURITY_REVIEW.md` tracks the review of RLS, grants, SECURITY DEFINER functions, Edge Functions and secrets. Read it before touching policies, functions or auth, and add findings or fixes there.

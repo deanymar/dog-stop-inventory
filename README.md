@@ -1,7 +1,7 @@
 # Order Tracker (The Dog Stop inventory) - README
 
 Everything you need to understand, rebuild or hand this project to a software engineer.
-Companion files: **CODE_MAP.md** (where every piece of logic lives and what to check when something breaks), **PROMPTS.md** (the original request and every prompt given to the Supabase AI, word for word; frozen as of Dec 11 2026) and **CLAUDE.md** (the brief Claude Code reads at the start of every session).
+Companion files: **CODE_MAP.md** (where every piece of logic lives and what to check when something breaks), **PROMPTS.md** (the original request and every prompt given to the Supabase AI, word for word; frozen as of Dec 11 2026) and **CLAUDE.md** (the brief Claude Code reads at the start of every session) and **CONTRIBUTING.md** (branching, where each kind of change goes, deploy order, pull requests).
 
 > **Since Dec 11 2026 (P6)** the project is developed with **Claude Code** in VS Code on a local git clone: work on a branch, run the tests, open a pull request, merge to `main` (= live). Database changes are SQL files in `supabase/migrations/`, not new PROMPTS.md sections. See sections 9 and 10.
 
@@ -80,6 +80,7 @@ The website files sit at the top level of the repo (GitHub Pages serves `main` r
 | `CLAUDE.md` | Brief for Claude Code: stack, hard rules, how to verify, git workflow. Replaces the old HANDOFF.md idea |
 | `.claude/settings.json`, `.claude/commands/` | Claude Code permissions (push to `main` blocked, `.env` unreadable) and the `/feature`, `/check`, `/docs` commands |
 | `tests/qa.js`, `tests/package.json` | Automated smoke tests: `cd tests && npm install && npm test` |
+| `CONTRIBUTING.md`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/` | Process: branches, where changes go, deploy order; PR and issue forms |
 | `.github/workflows/qa.yml` | Runs the tests on every pull request and push to `main` (GitHub > Actions tab) |
 | `supabase/migrations/` | SQL database changes, one numbered file each, from P6 on |
 | `supabase/SECURITY_REVIEW.md` | Status and findings of the Supabase security review |
@@ -209,6 +210,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | D39 | P6, Dec 11 2026 | Tests moved to `tests/` with a `package.json`; the hardcoded chat path removed; failures now exit with an error. `index.ts` moved to `supabase/functions/manage-users/` | The repo did not match its own docs, and the tests could not run outside the original chat sandbox |
 | D40 | P6, Dec 11 2026 | Database changes go in `supabase/migrations/NNN_name.sql` (reviewed, run by Dean, then committed); PROMPTS.md is frozen as history | A prompt does not say what SQL actually ran. Git should show what the database looks like |
 | D41 | P6, Dec 11 2026 | Removed the unused Slack Bolt starter template | Slack runs through the `send-alerts` Edge Function (D29, D32). The template's own agent rules ("no code comments") contradicted this repo's style |
+| D42 | P6, Dec 11 2026 | GitHub Flow: `main` = production, short-lived `<type>/<name>` branches (feature, fix, db, security, docs, chore, hotfix), PR template with deploy order and rollback, squash merge. No long-lived develop/staging branch | One maintainer and auto-deploy from `main`; a develop branch adds merge work without a staging site to test on. Revisit with a second developer or a staging Supabase project |
 
 ## 9. Testing
 
