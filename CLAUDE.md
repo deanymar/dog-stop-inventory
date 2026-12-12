@@ -7,6 +7,7 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
 - `CONTRIBUTING.md`: branching, where each kind of change goes, deploy order, PR rules.
 - `CODE_MAP.md`: which file/function owns what, page -> table matrix, data flows, symptom -> cause table. **Check it first.**
 - `README.md`: architecture, intended database (section 6), business rules (7), decision log D1-D37 (8). Don't reverse a logged decision without saying so.
+- `DESIGN.md`: **read it before ANY visual change** (colors, fonts, spacing, buttons, forms, tables, alerts, layout, charts, on-screen wording). Use `/design`. Its palette is a proposal until Dean approves it; don't change `style.css` colors without that.
 - `PROMPTS.md`: history of database changes made via the Supabase AI assistant. Many sections say "written, not yet run": **don't assume a table, view or column from those sections exists.**
 
 ## Stack (deliberately simple, decision D8)
@@ -27,6 +28,7 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
 
 ## Hard rules
 - **Never** `alert()`, `confirm()`, `prompt()`: use `ask()` (on-screen popup) and `msg()` (green/red bar). Tests enforce this.
+- **Visual rules:** colors only as `var(--token)` from `:root`, no hard-coded hex or `#fff`; 16px form fields; 44px tap targets on phones; status always shows a word, not just a color; no gradients, glass, emoji icons, ALL-CAPS labels or entrance animations. Full list in `DESIGN.md`.
 - **Never** put a secret in any file: no `sb_secret_...`, service-role key, Slack `xoxb-` token, Anthropic key. Only the publishable key in `config.js`. Secrets live in Supabase Edge Function secrets.
 - Security lives in **RLS**, not in browser code. Any new table needs RLS on plus policies for `admin`, `purchaser`, `site_staff` (README section 6). Hiding a button is not security.
 - Business rules (README 7): lead-time baseline = avg of last 3 arrived orders per **SKU + supplier**; alert at baseline + `alert_grace_days` (2); lead time measured to the **first** delivery; USD only; alert numbers rounded **down**. Usage is never tied to a specific delivery.

@@ -44,7 +44,7 @@ Use this before writing code. Business logic has a home, and putting it in the w
 |---|---|---|
 | Text, layout or behaviour on **one page** | that page's `.html` | Page script ends in `start("<page>", fn)` |
 | Something on **every page** (top bar, sign-in, popups, delete flow, helpers) | `app.js` | Globals are shared, so renaming one breaks every page |
-| Colours, spacing, print, phone layout | `style.css` | `:root` variables first |
+| Colours, spacing, print, phone layout | `style.css` | `:root` variables first. Read `DESIGN.md` first; use `/design` |
 | Supabase URL / publishable key / idle timeout / username domain | `config.js` | Never a secret |
 | **Who may see or change data** | RLS policy, as a migration | Hiding a button is *not* security |
 | New table, column, constraint, index | migration in `supabase/migrations/` | Plus RLS + policies for every role |
