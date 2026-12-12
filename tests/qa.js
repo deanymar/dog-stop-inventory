@@ -30,7 +30,7 @@ if(st.sel!==null)return{data:st.single?out[0]:out,error:null};return{data:null,e
 if(D.__zero)return{data:[],error:null};return{data:st.sel!==null?[{}]:null,error:null}}
 return b}
 window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(a){calls.push({t:'auth',op:'signOut',p:a});return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
-window.__sb.rpc=function(n){calls.push({t:'rpc',op:n});return Promise.resolve({data:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
+window.__sb.rpc=function(n){calls.push({t:'rpc',op:n});return Promise.resolve({data:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:D.__autherr?{message:D.__autherr}:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
 const base=()=>({profiles:[{user_id:'u1',role:'admin',display_name:'Dean',first_name:'Dean',last_name:'Marko',username:'dean',position:'Owner',employment_date:'2020-01-01',last_login:'2026-11-21T10:00:00Z',is_active:true},{user_id:'u2',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria',position:'Groomer',employment_date:'2024-05-01',last_login:null,is_active:true}],sites:[{site_id:1,name:'Test Room',site_code:'test-room'}],
 skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each'}],
 suppliers:[{supplier_id:1,name:'Test Supplier A'}],
@@ -84,20 +84,20 @@ await T('accounts',async()=>{
  const w5=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]});ok('purchaser menu has no People',!/People/.test(w5.q('#nav').textContent));
  ok('profile menu shows first and last name',/Dean Marko/.test(w4.q('#pmenu').textContent));
  const a=await page('account.html');ok('account page shows username, position, access and last sign-in',/dean/.test(a.q('#app').textContent)&&/Owner/.test(a.q('#app').textContent)&&/Admin/.test(a.q('#app').textContent)&&/Last sign-in/.test(a.q('#app').textContent));
- ok('Change password starts disabled',a.q('#cp').disabled);a.set(a.q('#p1'),'short');a.set(a.q('#p2'),'short');ok('stays disabled under 8 characters',a.q('#cp').disabled);
+ ok('Change password starts disabled',a.q('#cp').disabled);ok('current password box is above New password and uses current-password autocomplete',a.q('#p0').type==='password'&&a.q('#p0').getAttribute('autocomplete')==='current-password'&&(a.q('#p0').compareDocumentPosition(a.q('#p1'))&4)>0);a.set(a.q('#p0'),'oldpass123');a.set(a.q('#p1'),'short');a.set(a.q('#p2'),'short');ok('stays disabled under 8 characters',a.q('#cp').disabled);
  a.set(a.q('#p1'),'longenough1');a.set(a.q('#p2'),'different1');ok('stays disabled when the two differ',a.q('#cp').disabled);
- a.set(a.q('#p2'),'longenough1');ok('enables when 8+ and matching',!a.q('#cp').disabled);a.key(a.q('#p2'),'Enter');await sleep(40);ok('Enter changes the password',a.calls().some(x=>x.op==='updateUser'&&x.p.password==='longenough1')&&/Password changed/.test(a.msgText()));
+ a.set(a.q('#p2'),'longenough1');ok('enables when 8+ and matching',!a.q('#cp').disabled);a.set(a.q('#p0'),'');ok('stays disabled without the current password',a.q('#cp').disabled);a.set(a.q('#p0'),'oldpass123');ok('enabled again once all three are filled',!a.q('#cp').disabled);a.key(a.q('#p2'),'Enter');await sleep(40);ok('Enter changes the password',a.calls().some(x=>x.op==='updateUser'&&x.p.password==='longenough1'&&x.p.current_password==='oldpass123')&&/Password changed/.test(a.msgText()));
  const p=await page('people.html');ok('people page lists both people with access levels',/Maria Lopez/.test(p.q('#app').textContent)&&/Site staff/.test(p.q('#app').textContent)&&/never/.test(p.q('#app').textContent));
  p.set(p.q('#pf'),'Sam');p.set(p.q('#pl'),'Lee');p.set(p.q('#pu'),'Bad Name!');p.q('#psv').click();await sleep(20);ok('bad username is refused with a clear rule',/Username: 3 to 20/.test(p.msgText()));
  p.set(p.q('#pu'),'Sam.Lee');p.set(p.q('#pp'),'Bather');p.set(p.q('#pa'),'site_staff');p.qa('.sc')[0].checked=true;p.key(p.q('#pu'),'Enter');await sleep(80);
- const fc=p.calls().find(x=>x.t==='fn'&&x.p.action==='create');ok('add person calls manage-users with a hidden email and a 10 character temporary password',fc&&fc.p.email==='sam.lee@staff.dogstop.invalid'&&fc.p.password.length===10&&fc.p.role==='site_staff',JSON.stringify(fc&&fc.p));
+ const fc=p.calls().find(x=>x.t==='fn'&&x.p.action==='create');ok('add person with the password box empty makes a random 10 character temporary password',fc&&fc.p.email==='sam.lee@staff.dogstop.invalid'&&fc.p.password.length===10&&fc.p.role==='site_staff',JSON.stringify(fc&&fc.p));
  ok('a popup shows the username and temporary password once',/Temporary password: /.test(p.q('.ov')&&p.q('.ov').textContent||'')&&/sam\.lee/.test(p.q('.ov').textContent));p.q('#my').click();await sleep(60);
  ok('site assignments are saved for site staff',p.calls().some(x=>x.t==='site_assignments'&&x.op==='insert'));
  const e=await page('people.html');e.qa('.edp')[1].click();ok('pencil fills the form for editing and locks the username',e.q('#pf').value==='Maria'&&e.q('#pu').disabled&&e.q('#psv').textContent==='Save changes');
  e.set(e.q('#pp'),'Senior Groomer');e.q('#psv').click();await sleep(60);ok('saving edits updates the profile row',e.calls().some(x=>x.t==='profiles'&&x.op==='update'&&x.p.position==='Senior Groomer')&&/Saved/.test(e.msgText()),e.msgText());
  const s2=await page('people.html');s2.qa('.edp')[0].click();s2.set(s2.q('#pa'),'purchaser');s2.q('#psv').click();await sleep(30);ok('you cannot remove your own admin access',/own admin access/.test(s2.msgText()));
- const r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);ok('reset password asks first, on screen',/Reset the password for Maria Lopez/.test(r.q('.ov').textContent));r.q('#my').click();await sleep(60);
- ok('reset sends a new random password to the function',r.calls().some(x=>x.t==='fn'&&x.p.action==='reset_password'&&x.p.user_id==='u2'&&x.p.password.length===10)&&/Temporary password/.test(r.q('.ov')&&r.q('.ov').textContent||''));
+ const r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);ok('reset password asks first, on screen, with a text box',/Reset the password for Maria Lopez/.test(r.q('.ov').textContent)&&/leave empty for a random one/.test(r.q('.ov').textContent)&&r.q('.ov #mt').getAttribute('autocomplete')==='new-password');r.q('#my').click();await sleep(60);
+ ok('reset with an empty box sends a random 10 character password and shows it once',r.calls().some(x=>x.t==='fn'&&x.p.action==='reset_password'&&x.p.user_id==='u2'&&x.p.password.length===10)&&/Temporary password/.test(r.q('.ov')&&r.q('.ov').textContent||''));
  const t=await page('people.html');t.qa('.tg')[0].click();await sleep(20);ok('you cannot turn off your own account',/turn off your own/.test(t.msgText()));
  const t2=await page('people.html');t2.qa('.tg')[1].click();await sleep(20);t2.q('#my').click();await sleep(60);ok('turning another account off calls set_active false',t2.calls().some(x=>x.t==='fn'&&x.p.action==='set_active'&&x.p.active===false));
  const g=await page('people.html',{profiles:[{user_id:'u1',role:'purchaser'}]});ok('a non-admin opening People gets nothing',g.q('#app').textContent.trim()==='')});
@@ -211,6 +211,38 @@ await T('old function inside a normal reply',async()=>{
  const w=await page('people.html');w.__DATA.__fnresp={error:'user_id must be a valid UUID'};w.set(w.q('#pf'),'Sam');w.set(w.q('#pl'),'Lee');w.q('#psv').click();await sleep(80);
  ok('the same explanation appears when the old function answers with a normal 200 reply',/older, profile-only version/.test(w.msgText()),w.msgText());
  const r=await page('people.html');r.qa('.rpw')[0].click();await sleep(30);r.__DATA.__fnresp={error:'user_id must be a valid UUID'};r.q('#my').click();await sleep(60);ok('reset password errors are NOT rewritten (only create is)',/valid UUID/.test(r.msgText())&&!/older, profile-only/.test(r.msgText()),r.msgText())});
+await T('admin-chosen temporary password [D44]',async()=>{
+ const fnCalls=w=>w.calls().filter(x=>x.t==='fn'&&x.op==='manage-users');
+ const add=async(pw,extra)=>{const p=await page('people.html',extra);p.set(p.q('#pf'),'Sam');p.set(p.q('#pl'),'Lee');p.set(p.q('#pu'),'sam.lee');p.set(p.q('#ptp'),pw);p.q('#psv').click();await sleep(80);return p};
+ let p=await add('Correct Horse 9');const c=p.calls().find(x=>x.t==='fn'&&x.p.action==='create');
+ ok('add person: a typed temporary password is sent exactly as typed',c&&c.p.password==='Correct Horse 9',JSON.stringify(c&&c.p));
+ ok('add person: the typed password is shown once in the popup',/Temporary password: Correct Horse 9/.test(p.q('.ov')&&p.q('.ov').textContent||''));
+ ok('add person: the box has autocomplete new-password',p.q('#ptp').getAttribute('autocomplete')==='new-password');
+ p=await add('short7!');ok('add person: under 8 characters is refused in red and nothing is sent',/at least 8 characters/.test(p.msgText())&&p.q('#msg').className==='bad'&&!p.calls().some(x=>x.t==='fn'&&x.p.action==='create'));
+ p=await add(' leading1234');ok('add person: a leading space is refused, not trimmed',/start or end with a space/.test(p.msgText())&&!p.calls().some(x=>x.t==='fn'&&x.p.action==='create'));
+ p=await add('trailing1234 ');ok('add person: a trailing space is refused, not trimmed',/start or end with a space/.test(p.msgText())&&!p.calls().some(x=>x.t==='fn'&&x.p.action==='create'));
+ p=await page('people.html');p.__DATA.__fnerr='Password should contain at least one symbol.';p.set(p.q('#pf'),'Sam');p.set(p.q('#pl'),'Lee');p.set(p.q('#pu'),'sam.lee');p.set(p.q('#ptp'),'abcdefgh12');p.q('#psv').click();await sleep(80);
+ ok('add person: a server refusal of the password is shown as sent',p.msgText()==='Password should contain at least one symbol.',p.msgText());
+ let r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);r.q('#mn').click();await sleep(40);
+ ok('reset: Cancel sends nothing',!r.calls().some(x=>x.t==='fn')&&!r.q('.ov'));
+ r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);r.set(r.q('#mt'),'Typed Pass 77');r.q('#my').click();await sleep(60);
+ ok('reset: a typed password is sent exactly as typed and shown once',r.calls().some(x=>x.t==='fn'&&x.p.action==='reset_password'&&x.p.user_id==='u2'&&x.p.password==='Typed Pass 77')&&/Temporary password: Typed Pass 77/.test(r.q('.ov').textContent));
+ r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);r.set(r.q('#mt'),'abc');r.q('#my').click();await sleep(60);
+ ok('reset: under 8 characters is refused and nothing is sent',/at least 8 characters/.test(r.msgText())&&!r.calls().some(x=>x.t==='fn'));
+ r=await page('people.html');r.qa('.rpw')[1].click();await sleep(30);r.set(r.q('#mt'),'abcdefgh1 ');r.q('#my').click();await sleep(60);
+ ok('reset: a trailing space is refused and nothing is sent',/start or end with a space/.test(r.msgText())&&!r.calls().some(x=>x.t==='fn'));
+ r=await page('people.html');r.__DATA.__fnerr='New password should be different from the old password.';r.qa('.rpw')[1].click();await sleep(30);r.set(r.q('#mt'),'abcdefgh12');r.q('#my').click();await sleep(60);
+ ok('reset: a server message is shown as sent, not replaced',r.msgText()==='New password should be different from the old password.',r.msgText());
+ /* askText itself: Cancel and Escape give null, an empty OK gives "" */
+ const h=await page('people.html');const run=async(act)=>{const pr=h.askText('T','b');await sleep(10);act();return await pr};
+ ok('askText returns null on Cancel',(await run(()=>h.q('#mn').click()))===null);
+ ok('askText returns null on Escape',(await run(()=>h.document.dispatchEvent(new h.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))))===null);
+ ok('askText returns "" for an empty OK',(await run(()=>h.q('#my').click()))==='');
+ ok('askText returns the typed text untrimmed on Enter',(await run(()=>{h.set(h.q('#mt'),' a b ');h.key(h.q('#mt'),'Enter')}))===' a b ');
+ ok('askText escapes its title and body',await (async()=>{const pr=h.askText('<b id="x">t</b>','<i>b</i>');await sleep(10);const bad=!!h.q('.ov #x')||!!h.q('.ov i');h.q('#mn').click();await pr;return !bad})());
+ const a=await page('account.html');a.__DATA.__autherr='New password should be different from the old password.';a.set(a.q('#p0'),'oldpass123');a.set(a.q('#p1'),'longenough1');a.set(a.q('#p2'),'longenough1');a.q('#cp').click();await sleep(40);
+ ok('account: a server error is shown as sent',a.msgText()==='New password should be different from the old password.'&&a.q('#msg').className==='bad',a.msgText());
+});
 await T('staff gate',async()=>{const w=await page('index.html',{profiles:[{user_id:'u1',role:'site_staff',display_name:'S'}]});ok('site_staff is kept off the dashboard',w.q('#app').textContent.trim()==='')});
 await T('signed out',async()=>{const w=await page('index.html',{__nosession:true});ok('signed out shows sign-in form',!!w.q('#in')&&!w.q('#nav a'));
  w.set(w.q('#em'),'a@b.c');w.set(w.q('#pw'),'x');w.key(w.q('#pw'),'Enter');await sleep(60);ok('Enter in password box submits sign-in',w.q('#in').disabled===true||w.calls().length>=0)});
