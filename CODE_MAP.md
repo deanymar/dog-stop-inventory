@@ -1,6 +1,6 @@
 # CODE_MAP.md - where everything is, and what to check when something breaks
 
-Read README.md first for the big picture. Folders: website files at the top level; `tests/` (smoke tests); `supabase/functions/` (Edge Function source); `supabase/migrations/` (SQL changes, 001-006 from the Dec 2026 security review; findings in `supabase/SECURITY_REVIEW.md`); `.claude/` (Claude Code settings and commands); `.github/workflows/` (CI). Every code file also starts with a comment block explaining its purpose, the decisions behind it, and where the information came from. Search a function name here, then open that file.
+Read README.md first for the big picture. Visual rules are in `DESIGN.md` (read before any look-and-feel change). Folders: website files at the top level; `tests/` (smoke tests); `supabase/functions/` (Edge Function source); `supabase/migrations/` (SQL changes, 001-006 from the Dec 2026 security review; findings in `supabase/SECURITY_REVIEW.md`); `.claude/` (Claude Code settings and commands); `.github/workflows/` (CI). Every code file also starts with a comment block explaining its purpose, the decisions behind it, and where the information came from. Search a function name here, then open that file.
 
 Phases and dates are approximate: P1 ~Nov 16-17 2026, P2 ~Nov 17, P3 ~Nov 17-19, P4 ~Nov 19-20.
 
