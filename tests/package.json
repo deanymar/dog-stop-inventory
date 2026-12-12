@@ -1,0 +1,7 @@
+{
+  "name": "order-tracker-tests",
+  "private": true,
+  "description": "Smoke tests for the static site (jsdom + fake Supabase). Never touches the real database.",
+  "scripts": { "test": "node qa.js" },
+  "devDependencies": { "jsdom": "^22.1.0" }
+}

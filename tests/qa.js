@@ -3,18 +3,7 @@
  * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
  * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
  * receipt page maths. 242 checks. It never touches your real database.
- * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
- * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
- * the PAGES behave; it cannot prove your Supabase setup. Use the manual QA plan for that.
- * jsdom prints "Not implemented: navigation" for page redirects; that is expected and harmless.
- * WHY jsdom: it runs the real page scripts without a browser install. SOURCE: https://github.com/jsdom/jsdom
- */
-/*
- * tests/qa.js - AUTOMATED SMOKE TESTS for Order Tracker. [P4, ~Nov 20 2026]
- * WHAT: loads every page in a simulated browser (jsdom) against a FAKE Supabase and checks the behaviour that
- * the manual QA plan covers: menus, popups, Enter key, delete rules, delivery date rule, alerts table, QR addresses,
- * receipt page maths. 202 checks. It never touches your real database.
- * RUN:  cd tests && npm init -y && npm i jsdom@22 && node qa.js      (needs Node 18+)
+ * RUN:  cd tests && npm install && npm test      (needs Node 18+; first run only needs npm install)
  * LIMITS: the fake database does not enforce real rules (unique keys, triggers, Row Level Security). So this proves
  * the PAGES behave; it cannot prove your Supabase setup. Use the manual QA plan for that.
  * jsdom prints "Not implemented: navigation" for page redirects; that is expected and harmless.
@@ -22,7 +11,7 @@
  */
 // Automated smoke QA: runs every page in a simulated browser (jsdom) against a MOCK Supabase.
 const fs=require('fs');const {JSDOM}=require('jsdom');
-const root='/mnt/user-data/outputs/order-tracker'+'/';
+const root=require('path').join(__dirname,'..')+'/'; // repo root, wherever it is cloned
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rej=[];process.on('unhandledRejection',e=>rej.push(String(e&&e.message||e)));
 const MOCK=`(function(){var D=__DATA__;window.__DATA=D;var calls=window.__CALLS=[];

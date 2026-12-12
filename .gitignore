@@ -1,0 +1,13 @@
+# dependencies (tests only)
+node_modules/
+# secrets: never commit
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+# Claude Code personal settings (team settings in .claude/settings.json ARE committed)
+.claude/settings.local.json
+# OS / editor
+.DS_Store
+Thumbs.db
