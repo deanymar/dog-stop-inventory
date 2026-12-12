@@ -70,8 +70,10 @@ quietly changing behaviour.
 6. **Docs.** Update CODE_MAP.md and the README decision log if anything structural changed (`/docs`).
 7. **PR.** Push the branch, open a PR, fill in the template (deploy steps and rollback are mandatory if DB or functions change).
 8. **CI** (GitHub Actions `QA`) must be green.
-9. **Deploy** non-website parts in the order in section 5, then **squash-merge**, then delete the branch.
+9. **Deploy** non-website parts in the order in section 5, then **squash-merge**. GitHub deletes the remote branch automatically
+   (repo setting *Automatically delete head branches*, see section 10).
 10. **Smoke-test live** (hard reload) and note the result on the PR.
+11. **Clean up locally:** `git switch main && git pull && git fetch --prune && git branch -d <branch>`. In Claude Code: `/cleanup`.
 
 ## 5. Deploy order for mixed changes (expand -> deploy -> contract)
 
@@ -112,3 +114,14 @@ becomes the commit on `main`. Make it read well.
 
 Production broken: branch `hotfix/...` from `main`, smallest fix, `npm test`, PR, merge as soon as CI is green, then a follow-up PR
 for the proper fix and a test that would have caught it. If the fastest safe option is a revert, revert.
+
+## 10. One-time repository settings (GitHub > Settings)
+
+These live on GitHub, not in git, so a new maintainer has to set them once:
+
+| Setting | Where | Value |
+|---|---|---|
+| Automatically delete head branches | General > Pull Requests | On (merged branches disappear, so `main` is the only long-lived branch) |
+| Allow squash merging | General > Pull Requests | On; turn off merge commits and rebase merging |
+| Ruleset `protect-main` | Rules > Rulesets | PR required (0 approvals), status check `test` required, block force pushes, restrict deletions, empty bypass list |
+| Pages | Pages | Deploy from branch `main`, root |

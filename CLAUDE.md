@@ -54,6 +54,7 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
   recommend one option. `/feature` does this; `/hotfix` for production breakage.
 - Branches: `<type>/<kebab-name>`, types `feature fix db security docs chore hotfix`, short-lived, off the latest `main`.
 - Never commit straight to `main` (it's production). Conventional Commit messages. PRs use the template; squash-merge.
+- After a PR is merged, clean up: `/cleanup` (switch to `main`, pull, prune, delete the merged local branch). GitHub deletes the remote branch itself.
 - Dean merges and runs database/function deploys. Don't push to or merge into `main` unless he says so.
 
 ## Security review (in progress)
