@@ -211,6 +211,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | D40 | P6, Dec 11 2026 | Database changes go in `supabase/migrations/NNN_name.sql` (reviewed, run by Dean, then committed); PROMPTS.md is frozen as history | A prompt does not say what SQL actually ran. Git should show what the database looks like |
 | D41 | P6, Dec 11 2026 | Removed the unused Slack Bolt starter template | Slack runs through the `send-alerts` Edge Function (D29, D32). The template's own agent rules ("no code comments") contradicted this repo's style |
 | D42 | P6, Dec 11 2026 | GitHub Flow: `main` = production, short-lived `<type>/<name>` branches (feature, fix, db, security, docs, chore, hotfix), PR template with deploy order and rollback, squash merge. No long-lived develop/staging branch | One maintainer and auto-deploy from `main`; a develop branch adds merge work without a staging site to test on. Revisit with a second developer or a staging Supabase project |
+| D43 | P6, Dec 11 2026 | Security review fixes: site staff may edit/delete their own usage and delivery entries for 24 hours; costs stay visible to site staff for now ("hide costs" is on the roadmap); deactivated users lose RLS access immediately (`is_active` in the role helpers); public sign-up, magic links and OTP are off; minimum password 8 | Fixes real gaps without a site rewrite. Costs are hidden only with page changes plus a view, which is a separate piece of work. See `supabase/SECURITY_REVIEW.md` |
 
 ## 9. Testing
 
@@ -248,10 +249,12 @@ Note: QA parts written before Nov 20 assume the old single-page app (`#site-test
 
 Updated Dec 11 2026 (P6). Slack alerts and the Account page from the old list are built.
 
-1. **Supabase security review** (RLS, grants, SECURITY DEFINER functions, Edge Functions, secrets), one artifact at a time. Status in `supabase/SECURITY_REVIEW.md`.
-2. **Database structure into git:** sanitized `supabase/schema.sql` (structure only, never data), and `send-alerts` source into `supabase/functions/send-alerts/`.
+1. **Supabase security review:** information gathering done Dec 11 2026; database fixes are in `supabase/migrations/001-006`. Findings and status in `supabase/SECURITY_REVIEW.md`. Remaining: test the site-staff 24h rule, then the code items (`send-alerts` reconcile F17-F20, `manage-users` F13-F16, Account page current-password F22, captcha F27).
+2. **Database structure into git:** sanitized `supabase/schema.sql` (structure only, never data; check for staff names and usernames first), and `send-alerts` source into `supabase/functions/send-alerts/`. Compare the deployed `manage-users` with the repo copy.
 3. Confirm which "not yet run" PROMPTS.md sections (I, J, K, L, N, O, P, Q, S) are actually live; record the answer in section 6.
 4. Two-step verification (decision needed, see Security above).
+4a. Hide costs from site staff (F1): page changes plus a restricted view.
+4b. Build or retire the missing database parts J, K, N, P, Q, S3 (F31).
 5. Order header editing.
 6. Optional: API-based receipt scanning.
 
