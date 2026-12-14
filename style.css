@@ -74,3 +74,9 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .pill{display:inline-block;padding:1px 9px;border-radius:10px;font-size:12px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
 .pill.adm{border-color:var(--a);color:var(--a)}.pill.on{border-color:var(--a);color:var(--a)}.pill.off{border-color:var(--d);color:var(--d)}
 .hero{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+
+/* KPI row on the dashboard (P7, Dec 13 2026): each tile opens its order list */
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font-size:20px}
+.kpi[aria-expanded="true"]{border-color:var(--a)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}

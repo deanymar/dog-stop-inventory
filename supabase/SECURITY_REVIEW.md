@@ -91,6 +91,8 @@ Dean tested on Dec 11 2026 (test accounts, three checks: purchaser stock include
 - F22 is open again: Dean switched "Require current password when updating" on to test, the Account page has no field for it, so it was switched back off. It goes on once the page asks for the current password.
 - F22 [Dec 11 2026]: the Account page now asks for the current password (code merged = fixed in code). Still to do by Dean after the Pages deploy: switch the setting on, then run the three-way live test (right, wrong, empty). If any result is off, switch it off and report: fallback options are a direct `PUT /auth/v1/user` or upgrading supabase-js.
 
+- Dec 13 2026 (alerts): `alert_lines_sent()` and `set_alert_send_hour()` are SECURITY DEFINER. `alert_lines_sent` returns only ids and a timestamp, granted to authenticated only. `set_alert_send_hour` checks for an active admin. `close_order()` checks admin or purchaser. `v_order_status` and `v_lead_time_alerts` are security_invoker, so RLS applies. Open advisor items: `public.record_login()` is executable by authenticated (not created by this project; check its owner), and leaked-password protection is off (Dean to switch on).
+
 ## Next
 Send-alerts source into the repo, `manage-users` compared with the deployed copy, Account page current-password step, schema dump
 into `supabase/schema.sql` (check for names and usernames first), then close F13-F22. Roadmap in README section 12.
