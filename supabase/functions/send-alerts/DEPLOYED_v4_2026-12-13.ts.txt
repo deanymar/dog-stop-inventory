@@ -1,0 +1,414 @@
+REFERENCE ONLY: source of send-alerts as deployed (version 4) before the Dec 13 2026 replacement.
+Saved so the old function can be restored. Do not deploy this from the repo as-is without reading the notes.
+Captured from the live project mksihwrogjvvldttlovv using get_edge_function, 2026-12-13.
+
+import { withSupabase } from "npm:@supabase/server@0";
+
+const PAGE_SIZE = 1000;
+const TEST_MESSAGE =
+  "Order Tracker test message: Slack alerts are connected.";
+
+type Recipient = {
+  recipient_id: number;
+  channel: string;
+  destination: string;
+  slack_channel_id: string | null;
+};
+
+type Alert = {
+  order_id: number;
+  order_number: string;
+  sku_id: number;
+  sku_code: string;
+  supplier_name: string;
+  days: number;
+  baseline_days: number;
+  days_over: number;
+  alert_status: string;
+};
+
+type Notification = {
+  order_id: number;
+  sku_id: number;
+  alert_status: string;
+  recipient_id: number;
+};
+
+type PostResult = {
+  recipient_id: number;
+  channel: string;
+  slack_response: unknown;
+  http_status?: number;
+  error?: string;
+};
+
+function parseFlag(value: unknown, name: string): boolean | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value === "boolean") return value;
+
+  if (typeof value === "string") {
+    const normalized = value.toLowerCase();
+    if (normalized === "true") return true;
+    if (normalized === "false") return false;
+  }
+
+  throw new Error(`${name} must be true or false`);
+}
+
+async function readAll<T>(
+  loadPage: (from: number, to: number) => Promise<{
+    data: T[] | null;
+    error: { message: string } | null;
+  }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await loadPage(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
+
+function pairKey(
+  orderId: number,
+  skuId: number,
+  status: string,
+  recipientId: number,
+): string {
+  return JSON.stringify([orderId, skuId, status, recipientId]);
+}
+
+Deno.serve(
+  withSupabase({ auth: "secret" }, async (req, ctx) => {
+    if (req.method !== "GET" && req.method !== "POST") {
+      return Response.json({ error: "Use GET or POST" }, { status: 405 });
+    }
+
+    try {
+      const url = new URL(req.url);
+      let body: Record<string, unknown> = {};
+
+      if (req.method === "POST") {
+        const rawBody = await req.text();
+        if (rawBody.trim()) {
+          try {
+            const parsed: unknown = JSON.parse(rawBody);
+            if (
+              typeof parsed !== "object" ||
+              parsed === null ||
+              Array.isArray(parsed)
+            ) {
+              return Response.json(
+                { error: "JSON body must be an object" },
+                { status: 400 },
+              );
+            }
+            body = parsed as Record<string, unknown>;
+          } catch {
+            return Response.json(
+              { error: "Request body must be valid JSON" },
+              { status: 400 },
+            );
+          }
+        }
+      }
+
+      const test = parseFlag(
+        body.test ?? url.searchParams.get("test") ?? undefined,
+        "test",
+      ) ?? false;
+      const dryRun = parseFlag(
+        body.dry_run ?? url.searchParams.get("dry_run") ?? undefined,
+        "dry_run",
+      ) ?? false;
+
+      const supabase = ctx.supabaseAdmin;
+
+      const recipients = await readAll<Recipient>((from, to) =>
+        supabase
+          .from("alert_recipients")
+          .select("recipient_id, channel, destination, slack_channel_id")
+          .eq("is_active", true)
+          .eq("channel", "slack")
+          .range(from, to)
+      );
+
+      const targetFor = (recipient: Recipient) =>
+        recipient.slack_channel_id || recipient.destination;
+
+      // Test mode deliberately does not read the alert view or notifications.
+      if (test) {
+        const planned = recipients.map((recipient) => ({
+          recipient_id: recipient.recipient_id,
+          channel: targetFor(recipient),
+          message: TEST_MESSAGE,
+        }));
+
+        if (dryRun) return Response.json({ test: true, dry_run: true, would_send: planned });
+
+        const slackToken = Deno.env.get("SLACK_BOT_TOKEN");
+        if (!slackToken) {
+          return Response.json(
+            { error: "SLACK_BOT_TOKEN is not configured" },
+            { status: 500 },
+          );
+        }
+
+        const posts: PostResult[] = [];
+        for (const item of planned) {
+          try {
+            const response = await fetch("https://slack.com/api/chat.postMessage", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${slackToken}`,
+                "Content-Type": "application/json; charset=utf-8",
+              },
+              body: JSON.stringify({ channel: item.channel, text: item.message }),
+            });
+
+            const text = await response.text();
+            let slackResponse: unknown;
+            try {
+              slackResponse = JSON.parse(text);
+            } catch {
+              slackResponse = text;
+            }
+
+            const slackOk =
+              typeof slackResponse === "object" &&
+              slackResponse !== null &&
+              "ok" in slackResponse &&
+              (slackResponse as { ok?: unknown }).ok === true;
+
+            const slackError =
+              typeof slackResponse === "object" &&
+              slackResponse !== null &&
+              "error" in slackResponse
+                ? String((slackResponse as { error: unknown }).error)
+                : undefined;
+
+            posts.push({
+              recipient_id: item.recipient_id,
+              channel: item.channel,
+              slack_response: slackResponse,
+              http_status: response.status,
+              ...(!slackOk
+                ? { error: slackError ?? `Slack HTTP ${response.status}` }
+                : {}),
+            });
+          } catch (error) {
+            posts.push({
+              recipient_id: item.recipient_id,
+              channel: item.channel,
+              slack_response: null,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }
+        }
+
+        return Response.json({ test: true, dry_run: false, posts });
+      }
+
+      const alerts = await readAll<Alert>((from, to) =>
+        supabase
+          .from("v_lead_time_alerts")
+          .select(
+            "order_id, order_number, sku_id, sku_code, supplier_name, days, baseline_days, days_over, alert_status",
+          )
+          .range(from, to)
+      );
+
+      const notifications = await readAll<Notification>((from, to) =>
+        supabase
+          .from("alert_notifications")
+          .select("order_id, sku_id, alert_status, recipient_id")
+          .range(from, to)
+      );
+
+      const alreadyNotified = new Set(
+        notifications.map((row) =>
+          pairKey(row.order_id, row.sku_id, row.alert_status, row.recipient_id)
+        ),
+      );
+
+      const planned: Array<{
+        alert: Alert;
+        recipient_id: number;
+        channel: string;
+        message: string;
+      }> = [];
+
+      for (const alert of alerts) {
+        for (const recipient of recipients) {
+          const key = pairKey(
+            alert.order_id,
+            alert.sku_id,
+            alert.alert_status,
+            recipient.recipient_id,
+          );
+          if (alreadyNotified.has(key)) continue;
+
+          planned.push({
+            alert,
+            recipient_id: recipient.recipient_id,
+            channel: targetFor(recipient),
+            message:
+              `Order ${alert.order_number}: ${alert.sku_code} from ${alert.supplier_name}; ` +
+              `${alert.days} days, baseline ${alert.baseline_days} days, ` +
+              `${alert.days_over} days over.`,
+          });
+        }
+      }
+
+      if (dryRun) {
+        return Response.json({
+          test: false,
+          dry_run: true,
+          would_send: planned.map(({ alert, recipient_id, channel, message }) => ({
+            order_id: alert.order_id,
+            sku_id: alert.sku_id,
+            alert_status: alert.alert_status,
+            recipient_id,
+            channel,
+            message,
+          })),
+        });
+      }
+
+      const slackToken = Deno.env.get("SLACK_BOT_TOKEN");
+      if (!slackToken) {
+        return Response.json(
+          { error: "SLACK_BOT_TOKEN is not configured" },
+          { status: 500 },
+        );
+      }
+
+      const posts: PostResult[] = [];
+      const failures: Array<Record<string, unknown>> = [];
+
+      for (const item of planned) {
+        try {
+          const response = await fetch("https://slack.com/api/chat.postMessage", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${slackToken}`,
+              "Content-Type": "application/json; charset=utf-8",
+            },
+            body: JSON.stringify({ channel: item.channel, text: item.message }),
+          });
+
+          const text = await response.text();
+          let slackResponse: unknown;
+          try {
+            slackResponse = JSON.parse(text);
+          } catch {
+            slackResponse = text;
+          }
+
+          const slackOk =
+            typeof slackResponse === "object" &&
+            slackResponse !== null &&
+            "ok" in slackResponse &&
+            (slackResponse as { ok?: unknown }).ok === true;
+
+          const slackError =
+            typeof slackResponse === "object" &&
+            slackResponse !== null &&
+            "error" in slackResponse
+              ? String((slackResponse as { error: unknown }).error)
+              : undefined;
+
+          posts.push({
+            recipient_id: item.recipient_id,
+            channel: item.channel,
+            slack_response: slackResponse,
+            http_status: response.status,
+            ...(!slackOk
+              ? { error: slackError ?? `Slack HTTP ${response.status}` }
+              : {}),
+          });
+
+          if (!slackOk) {
+            failures.push({
+              order_id: item.alert.order_id,
+              sku_id: item.alert.sku_id,
+              alert_status: item.alert.alert_status,
+              recipient_id: item.recipient_id,
+              slack_response: slackResponse,
+              error: slackError ?? `Slack HTTP ${response.status}`,
+            });
+            continue;
+          }
+
+          const { error: insertError } = await supabase
+            .from("alert_notifications")
+            .insert({
+              order_id: item.alert.order_id,
+              sku_id: item.alert.sku_id,
+              alert_status: item.alert.alert_status,
+              recipient_id: item.recipient_id,
+            });
+
+          if (insertError) {
+            failures.push({
+              order_id: item.alert.order_id,
+              sku_id: item.alert.sku_id,
+              alert_status: item.alert.alert_status,
+              recipient_id: item.recipient_id,
+              error: `Slack post succeeded, but notification insert failed: ${insertError.message}`,
+            });
+          } else {
+            alreadyNotified.add(
+              pairKey(
+                item.alert.order_id,
+                item.alert.sku_id,
+                item.alert.alert_status,
+                item.recipient_id,
+              ),
+            );
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          posts.push({
+            recipient_id: item.recipient_id,
+            channel: item.channel,
+            slack_response: null,
+            error: message,
+          });
+          failures.push({
+            order_id: item.alert.order_id,
+            sku_id: item.alert.sku_id,
+            alert_status: item.alert.alert_status,
+            recipient_id: item.recipient_id,
+            error: message,
+          });
+        }
+      }
+
+      return Response.json({
+        test: false,
+        dry_run: false,
+        attempted: planned.length,
+        posts,
+        failures,
+      });
+    } catch (error) {
+      return Response.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        { status: 500 },
+      );
+    }
+  }),
+);
+
+NOTES ON v4 (why it is being replaced):
+- No admin check on the caller beyond the platform JWT check (verify_jwt is true).
+- No x-cron-secret path, so the daily schedule cannot authenticate.
+- Dedupe key includes alert_status, so an in-transit alert posted earlier is posted again when the order arrives late.
+- Numbers are not rounded down.
+- GET requests are accepted and can trigger sends.
+- Test mode does not record anything in alert_notifications.
