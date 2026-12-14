@@ -174,7 +174,7 @@ Deno.serve(async (req: Request) => {
       admin.from("alert_notifications")
         .select("order_id,sku_id,recipient_id,sent_at").range(from, to));
     const { data: lkp, error: lkpErr } = await admin.from("alert_status_lkp").select("alert_status_id,status_code");
-    if (lkpErr) throw lkpErr;
+    if (lkpErr) throw new Error("alert_status_lkp: " + lkpErr.message);
     for (const row of lkp ?? []) statusIds.set(row.status_code, row.alert_status_id);
   } catch (e) {
     return json(500, { error: "Could not read alerts or the sent history: " + (e instanceof Error ? e.message : String(e)) });
