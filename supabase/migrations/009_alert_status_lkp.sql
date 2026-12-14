@@ -53,3 +53,7 @@ drop table if exists public.alert_status;
 
 create index if not exists alert_notifications_status_idx
   on public.alert_notifications (alert_status_id);
+
+-- 4. Read access. Without this the Edge Function (service_role) gets "permission denied" on the new table.
+--    Added after the first dry run failed (Dec 13 2026). Read only: statuses change by migration, not from the app.
+grant select on public.alert_status_lkp to service_role, authenticated;
