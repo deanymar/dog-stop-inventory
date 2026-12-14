@@ -53,7 +53,8 @@ async function draw(){
     Q(sb.from("orders").select("order_date,order_lines(sku_id,quantity_ordered,line_spend)").gte("order_date",f).lte("order_date",t)),
     Q(sb.from("usage_events").select("sku_id,quantity_change,created_at").eq("event_type","use").gte("created_at",f).lte("created_at",t+"T23:59:59")),
     Q(sb.from("v_lead_time_alerts").select("*")),
-    sentLines()]);
+    sentLines(),
+    orderStatus()]);
   // Flatten orders -> lines, apply the SKU filter, then total by month (M) and by SKU (by).
   // Spend uses line_spend (generated column) so the browser never re-derives landed cost.
   const lines=(r[0]||[]).flatMap(o=>o.order_lines.map(l=>({...l,d:o.order_date}))).filter(l=>!sku||l.sku_id==sku);
@@ -72,32 +73,90 @@ async function draw(){
   const al=all.filter(a=>!(sent&&a.alert_status==="arrived late"&&sent.has(key(a))));
   let cols=all.length?Object.keys(all[0]).filter(c=>!/_id$/.test(c)):[];if(all.length&&!cols.length)cols=Object.keys(all[0]);
   if(sent)cols=[...cols,"posted"];
-  const posted=a=>sent.has(key(a))?"Yes":"No";
+  const lastSent=a=>{const v=sent.get(key(a));return v?new Date(v).toLocaleDateString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",year:"numeric"}):"Not yet"};
+  const hours=Array.from({length:24},(_,h)=>`<option value="${h}">${h%12||12}:00 ${h<12?"AM":"PM"}</option>`).join("");
+  const sendTimeHtml=`<div class="bar" style="margin:12px 0 0;align-items:center"><label for="sh">Automatic send time (Central)</label><select id="sh">${hours}</select><button id="sv">Save</button></div><p class="m">The table goes out once a day at this hour. New alerts go once; open alerts repeat every 3 days until the order is closed.</p>`;
   const fv=(c,v)=>{if(v===null||v===undefined)return"";if(typeof v==="number"&&!Number.isInteger(v)||/^-?\d+\.\d{3,}$/.test(String(v)))return (+v).toFixed(1);if(c==="alert_status")return String(v).replace(/^./,x=>x.toUpperCase());return v};
-  const hd=c=>c==="posted"?"Posted to Slack":c.replace(/_/g," ").replace(/^./,x=>x.toUpperCase());
+  const hd=c=>c==="posted"?"Last sent":c.replace(/_/g," ").replace(/^./,x=>x.toUpperCase());
   const alertNote=!sent&&all.length?'<p class="m">Posted-to-Slack status is not available yet. Run migration 007, then reload. Until then, arrived-late alerts stay listed.</p>':"";
-  const alertBody=al.length?`<div style="overflow-x:auto"><table><tr>${cols.map(c=>`<th>${H(hd(c))}</th>`).join("")}</tr>${al.map(a=>`<tr>${cols.map(c=>`<td>${H(c==="posted"?posted(a):fv(c,a[c]))}</td>`).join("")}</tr>`).join("")}</table></div>`:(all.length?'<p class="m">Every late order has arrived and was posted to Slack. Nothing is open.</p>':'<p class="m">No late orders.</p>');
-  $("#d").innerHTML=`<div class="tiles"><div><span>Total spend</span><b>${money(SP)}</b></div><div><span>Units ordered</span><b>${U.toLocaleString()}</b></div><div><span>Avg landed cost</span><b>${U?money(SP/U):"—"}</b></div><div><span>Open alerts</span><b>${al.length}</b></div></div>
+  const alertBody=al.length?`<div style="overflow-x:auto"><table><tr>${cols.map(c=>`<th>${H(hd(c))}</th>`).join("")}</tr>${al.map(a=>`<tr>${cols.map(c=>`<td>${H(c==="posted"?lastSent(a):fv(c,a[c]))}</td>`).join("")}</tr>`).join("")}</table></div>`:(all.length?'<p class="m">Every late order has arrived and was posted to Slack. Nothing is open.</p>':'<p class="m">No late orders.</p>');
+  const kpi=kpiGroups(r[4],f,t);
+  $("#d").innerHTML=`${kpiTiles(kpi)}<div class="tiles"><div><span>Total spend</span><b>${money(SP)}</b></div><div><span>Units ordered</span><b>${U.toLocaleString()}</b></div><div><span>Avg landed cost</span><b>${U?money(SP/U):"—"}</b></div><div><span>Open alerts</span><b>${al.length}</b></div></div>
   <div class="two"><div class="card"><h2>Order units by month</h2>${line(ks.map(k=>M[k].u),ks,v=>v.toLocaleString())}</div><div class="card"><h2>Spend by month</h2>${line(ks.map(k=>M[k].s),ks,money)}</div></div>
   <div class="two"><div class="card"><div class="bar" style="margin:0 0 6px;justify-content:space-between"><h2 style="margin:0">Top 5 SKUs</h2><span><button id="bs">Spend</button> <button id="bu">Units</button></span></div><div id="top"></div></div>
   <div class="card"><h2>Weekly usage</h2>${wk.length?`<div class="wk">${wk.map(k=>`<div class="${hot.includes(k)?"hot":""}" style="height:${W[k]/wm*100}%" data-t="Week of ${k}: ${W[k]}"></div>`).join("")}</div><p class="m">Amber: the 3 heaviest weeks in this range. ${hot.map(k=>k+" ("+W[k]+")").join(", ")}</p>`:'<p class="m">No usage recorded in this range.</p>'}</div></div>
-  <div class="card al"><div class="bar" style="margin:0 0 8px;justify-content:space-between;align-items:center"><h2 style="margin:0">Lead-time alerts</h2>${role==="admin"?'<span><button id="sl">Send to Slack</button> <button id="st">Send test message</button></span>':""}</div>${alertNote}${alertBody}</div>`;
+  <div class="card al"><div class="bar" style="margin:0 0 8px;justify-content:space-between;align-items:center"><h2 style="margin:0">Lead-time alerts</h2>${role==="admin"?'<span><button id="sl">Send to Slack</button> <button id="st">Send test message</button></span>':""}</div>${alertNote}${alertBody}${role==="admin"?sendTimeHtml:""}</div>`;
   // Top 5 SKUs, switchable between spend (s) and units (u). Drawn with plain divs for the bars.
   const top=m=>{const e=Object.entries(by).sort((a,b)=>b[1][m]-a[1][m]).slice(0,5),mx=e.length?e[0][1][m]:1;$("#top").innerHTML=e.length?e.map(x=>`<div class="row"><span>${H(skuName(x[0]))}</span><i style="width:${x[1][m]/mx*100}%"></i><b>${m==="s"?money(x[1].s):x[1].u.toLocaleString()}</b></div>`).join(""):'<p class="m">No orders in this range.</p>'};
   $("#bs").onclick=()=>top("s");$("#bu").onclick=()=>top("u");top("s");
   stockCard();
-  if(role==="admin"){usageCard();$("#sl").onclick=()=>slack(false);$("#st").onclick=()=>slack(true)}
+  kpiBind(kpi);
+  if(role==="admin"){usageCard();$("#sl").onclick=()=>slack(false);$("#st").onclick=()=>slack(true);sendTimeLoad()}
 }
 /*
  * Boot the page.
  */
+/*
+ * orderStatus(): one row per order with its state (Open, Arrived or Closed), read from v_order_status (migration 008).
+ * Returns null on error, silently, so the dashboard still loads before the migration runs.
+ */
+async function orderStatus(){
+  try{const r=await sb.from("v_order_status").select("*");return r.error?null:(r.data||[])}catch(e){return null}
+}
+/*
+ * KPI row on the dashboard. [P7, Dec 13 2026]
+ * Placed = every order in the date range. Closed = cancelled or otherwise closed. Arrived = has a delivery and is not closed.
+ * Open = no delivery yet and not closed. Each tile opens a list of the orders behind its number.
+ */
+const KPI_LABEL={placed:"Orders placed",arrived:"Arrived",open:"Open",closed:"Closed"};
+function kpiGroups(all,f,t){
+  if(!all)return{ready:false};
+  const ov=all.filter(o=>o.order_date>=f&&o.order_date<=t);
+  return{ready:true,placed:ov,arrived:ov.filter(o=>o.state==="Arrived"),open:ov.filter(o=>o.state==="Open"),closed:ov.filter(o=>o.state==="Closed")};
+}
+function kpiTiles(g){
+  if(!g.ready)return"";
+  return`<div class="kpis">${Object.keys(KPI_LABEL).map(k=>`<button class="kpi" data-k="${k}" aria-expanded="false"><span>${KPI_LABEL[k]}</span><b>${g[k].length}</b></button>`).join("")}</div><div id="dd"></div>`;
+}
+function kpiBind(g){
+  if(!g.ready)return;
+  document.querySelectorAll(".kpi").forEach(b=>b.onclick=()=>kpiDrill(g,b.dataset.k,b));
+}
+function kpiDrill(g,k,btn){
+  const dd=$("#dd"),open=dd.dataset.open===k;
+  document.querySelectorAll(".kpi").forEach(b=>b.setAttribute("aria-expanded","false"));
+  if(open){dd.innerHTML="";dd.dataset.open="";return}
+  btn.setAttribute("aria-expanded","true");
+  dd.dataset.open=k;
+  const today=new Date(),dayMs=864e5;
+  const days=o=>{const end=o.closed_at?new Date(o.closed_at):o.first_arrival_date?new Date(o.first_arrival_date):today;return Math.max(0,Math.floor((end-new Date(o.order_date))/dayMs))};
+  const rows=g[k].slice().sort((a,b)=>a.order_date<b.order_date?1:-1);
+  dd.innerHTML=`<div class="card"><h2>${KPI_LABEL[k]} (${rows.length})</h2>${rows.length?`<div style="overflow-x:auto"><table><tr><th>Order</th><th>Supplier</th><th>Ordered</th><th>State</th><th>Partial</th><th>Days</th>${k==="closed"?"<th>Reason</th>":""}</tr>${rows.map(o=>`<tr><td>${H(o.order_number)}</td><td>${H(o.supplier_name)}</td><td>${H(o.order_date)}</td><td>${H(o.state)}</td><td>${o.is_partial?"Yes":"No"}</td><td>${days(o)}</td>${k==="closed"?`<td>${H(o.close_reason||"")}</td>`:""}</tr>`).join("")}</table></div>`:'<p class="m">No orders.</p>'}</div>`;
+}
 /*
  * sentLines(): which late-order lines were already posted to Slack. [P6, Dec 13 2026]
  * Calls the database function alert_lines_sent() (supabase/migrations/007). Returns a Set of "order_id-sku_id" keys, or null when
  * it cannot be read. It is silent on purpose: a missing function must not show a red error on the dashboard.
  */
 async function sentLines(){
-  try{const r=await sb.rpc("alert_lines_sent");if(r.error||!Array.isArray(r.data))return null;return new Set(r.data.map(x=>x.order_id+"-"+x.sku_id))}catch(e){return null}
+  try{const r=await sb.rpc("alert_lines_sent");if(r.error||!Array.isArray(r.data))return null;return new Map(r.data.map(x=>[x.order_id+"-"+x.sku_id,x.last_sent]))}catch(e){return null}
+}
+/*
+ * sendTimeLoad() / sendTimeSave(): the admin-only "Automatic send time" picker on the alerts card. [P7, Dec 13 2026]
+ * Reads app_settings.alert_send_hour (Central time) and saves it through the database function set_alert_send_hour(),
+ * which checks the admin role again. The hourly scheduler reads the same value.
+ */
+async function sendTimeLoad(){
+  const r=await sb.from("app_settings").select("alert_send_hour").limit(1);
+  if(r.error||!r.data||!r.data[0]||!$("#sh"))return;
+  $("#sh").value=String(r.data[0].alert_send_hour);
+  $("#sv").onclick=sendTimeSave;
+}
+async function sendTimeSave(){
+  const h=+$("#sh").value,label=$("#sh").selectedOptions[0].text;
+  const r=await sb.rpc("set_alert_send_hour",{p_hour:h});
+  if(r.error){msg(nice(r.error,"save the send time"),1);return}
+  msg("Automatic send set to "+label+" Central.");
 }
 /*
  * stockCard(): "Stock running low" on the dashboard. [P5, ~Nov 21 2026]

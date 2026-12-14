@@ -1,21 +1,24 @@
 /*
- * FILE: supabase/functions/send-alerts/index.ts   (Supabase Edge Function "send-alerts")   [P6, Dec 13 2026]
- * WHY THIS FILE: the deployed send-alerts has no source in the repo (SECURITY_REVIEW F17), so the dashboard's Send buttons and the
- * daily schedule can fail silently. This file is written from PROMPTS.md sections G, G4, L, P and Q. Compare it with the deployed
- * copy before pasting it over the dashboard version. Stock alerts (PROMPTS N and O) are NOT in this file yet.
+ * FILE: supabase/functions/send-alerts/index.ts   (Supabase Edge Function "send-alerts")   [P7 v13, Dec 13 2026]
+ * WHAT IT DOES: posts ONE Slack message per recipient with the open lead-time alerts, as tables, in three sections:
+ *   New        = never sent to this recipient. Sent now.
+ *   Reminders  = still in transit, last sent REMINDER_DAYS (3) or more days ago. Sent now and logged again.
+ *   Old        = still in transit, sent recently. Listed for reference, not logged.
+ * Arrived orders stay on the same cycle as in-transit ones until they are closed (they are not treated as finished).
+ * If there is nothing New or due for a reminder, nothing is posted.
+ * Closed orders (orders.closed_at) are not in v_lead_time_alerts, so they never appear here.
  *
- * WHAT IT DOES: posts each lead-time alert (view v_lead_time_alerts) to every active Slack recipient, once.
- *   Body (JSON, all optional):  {}  = live.   {"test":true} = one harmless line per recipient.   {"dry_run":true} = count only.
- *   Callers: a signed-in ADMIN (dashboard buttons) OR the daily scheduler with header x-cron-secret equal to CRON_SECRET.
- * DEDUPE: a row in alert_notifications for (order_id, sku_id, recipient_id) means "already posted", whatever its status.
- *   So an in-transit alert posted earlier is NOT posted again when the same order arrives late.
- * ANSWER (fixed shape, PROMPTS L): {mode, sent, already_sent, failures:[{order_number, error}]}. The Slack token is never returned or logged.
- *
- * SECRETS (Edge Functions > Secrets): SLACK_BOT_TOKEN, CRON_SECRET. SUPABASE_URL and the service key are provided automatically
- *   (ADMIN_KEY is used first when set, as in manage-users). Keep "Verify JWT" ON. The scheduler sends the anon key as a
- *   Bearer token to pass that check (see supabase/cron/send_alerts_daily.sql).
+ * CALLERS: a signed-in ADMIN (dashboard buttons), or the hourly scheduler with header x-cron-secret = CRON_SECRET.
+ *   The scheduler only calls at the hour set by the admin (app_settings.alert_send_hour, Central time; see cron file).
+ * BODY (optional JSON): {}  = live.  {"test":true} = one harmless line per recipient.  {"dry_run":true} = count and preview, posts nothing.
+ * ANSWER: {mode, sent, already_sent, failures, preview?}.  sent = lines posted; already_sent = Old lines listed; preview = dry run text.
+ * SECRETS: SLACK_BOT_TOKEN, CRON_SECRET. SUPABASE_URL and the service key are provided automatically (ADMIN_KEY used first when set).
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+
+const REMINDER_DAYS = 3;
+const DAY_MS = 86400000;
+const PAGE_SIZE = 1000;
 
 const ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "https://deanymar.github.io";
 const cors = {
@@ -36,6 +39,23 @@ const admin = createClient(
 const slackToken = Deno.env.get("SLACK_BOT_TOKEN") ?? "";
 const cronSecret = Deno.env.get("CRON_SECRET") ?? "";
 
+type Alert = {
+  order_id: number;
+  order_number: string;
+  sku_id: number;
+  sku_code: string;
+  supplier_name: string;
+  days: number;
+  baseline_days: number;
+  days_over: number;
+  alert_status: string;
+};
+
+type Log = { order_id: number; sku_id: number; recipient_id: number; sent_at: string };
+
+// Text status code -> integer id from alert_status_lkp (alert_notifications stores the id).
+const statusIds = new Map<string, number>();
+
 // Slack's chat.postMessage. Returns null on success, or Slack's error text.
 async function postToSlack(channel: string, text: string): Promise<string | null> {
   const res = await fetch("https://slack.com/api/chat.postMessage", {
@@ -47,14 +67,68 @@ async function postToSlack(channel: string, text: string): Promise<string | null
   return j.ok ? null : String(j.error ?? "unknown error");
 }
 
-// Whole numbers rounded down (PROMPTS O and Q).
+// Whole numbers rounded down, so the message never shows decimals.
 const whole = (n: unknown) => Math.floor(Number(n) || 0);
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const padEnd = (s: string, n: number) => s + " ".repeat(Math.max(0, n - s.length));
+const padStart = (s: string, n: number) => " ".repeat(Math.max(0, n - s.length)) + s;
+
+// One code block per section, so Slack keeps the columns aligned.
+// Columns: Order, SKU, Supplier, Days Late (days past the baseline, rounded down), Status.
+function table(rows: Alert[]): string {
+  const data = rows.map((a) => ({
+    order: cut(String(a.order_number), 16),
+    sku: cut(String(a.sku_code), 10),
+    supplier: cut(String(a.supplier_name), 18),
+    late: String(whole(a.days_over)),
+    status: a.alert_status === "arrived late" ? "Arrived" : "In transit",
+  }));
+  const w = {
+    order: Math.max(5, ...data.map((r) => r.order.length)),
+    sku: Math.max(3, ...data.map((r) => r.sku.length)),
+    supplier: Math.max(8, ...data.map((r) => r.supplier.length)),
+    late: Math.max(9, ...data.map((r) => r.late.length)),
+  };
+  const line = (r: { order: string; sku: string; supplier: string; late: string; status: string }) =>
+    [
+      padEnd(r.order, w.order), padEnd(r.sku, w.sku), padEnd(r.supplier, w.supplier),
+      padStart(r.late, w.late), r.status,
+    ].join("  ").trimEnd();
+  const head = line({ order: "Order", sku: "SKU", supplier: "Supplier", late: "Days Late", status: "Status" });
+  return ["```", head, ...data.map(line), "```"].join("\n");
+}
+
+function todayCentral(): string {
+  return new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
+}
+
+// The whole message for one recipient. Sections with nothing in them are left out.
+function buildMessage(neu: Alert[], rem: Alert[], old: Alert[]): string {
+  const out = [`*Lead-time alerts, ${todayCentral()}*`];
+  if (neu.length) out.push("", `*New (${neu.length})*`, table(neu));
+  if (rem.length) out.push("", `*Reminders, every ${REMINDER_DAYS} days until closed (${rem.length})*`, table(rem));
+  if (old.length) out.push("", `*Still open, sent earlier (${old.length})*`, table(old));
+  return out.join("\n");
+}
+
+// Reads every page of a query (PostgREST returns at most 1000 rows per call by default).
+async function readAll<T>(
+  loadPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await loadPage(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < PAGE_SIZE) return rows;
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "POST only" });
 
-  // 1) Who is calling? The scheduler proves itself with the secret header; anyone else must be an ACTIVE ADMIN.
   const isCron = cronSecret.length > 0 && req.headers.get("x-cron-secret") === cronSecret;
   if (!isCron) {
     const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -66,14 +140,12 @@ Deno.serve(async (req: Request) => {
     if (!me || me.role !== "admin" || me.is_active !== true) return json(403, { error: "Admins only" });
   }
 
-  // 2) Which mode? Empty body is fine (the scheduler sends none).
   let body: { test?: boolean; dry_run?: boolean } = {};
   try { body = await req.json(); } catch { body = {}; }
   const mode = body.test ? "test" : body.dry_run ? "dry_run" : "live";
-  const posting = mode !== "dry_run";
+  const posting = mode === "live";
   if (posting && !slackToken) return json(500, { error: "Slack token is not set in Edge Function secrets" });
 
-  // 3) Who receives? Every active Slack recipient. Channel ID wins over the destination text.
   const { data: rows, error: recErr } = await admin
     .from("alert_recipients").select("recipient_id,name,slack_channel_id,destination")
     .eq("channel", "slack").eq("is_active", true);
@@ -81,11 +153,9 @@ Deno.serve(async (req: Request) => {
   const recipients = (rows ?? []).map((r) => ({ id: r.recipient_id as number, channel: (r.slack_channel_id || r.destination) as string }));
 
   const failures: { order_number: string; error: string }[] = [];
-  let sent = 0;
-  let alreadySent = 0;
 
-  // 4a) Test mode: one harmless line per recipient, nothing recorded.
   if (mode === "test") {
+    let sent = 0;
     for (const c of recipients) {
       const err = await postToSlack(c.channel, "Test message from the Order Tracker. Nothing to act on.");
       if (err) failures.push({ order_number: "", error: err }); else sent++;
@@ -93,35 +163,77 @@ Deno.serve(async (req: Request) => {
     return json(200, { mode, sent, already_sent: 0, failures });
   }
 
-  // 4b) Lead-time alerts, and what was already posted.
-  const { data: alerts, error: alErr } = await admin
-    .from("v_lead_time_alerts")
-    .select("order_id,order_number,sku_id,sku_code,supplier_name,days,baseline_days,days_over,alert_status");
-  if (alErr) return json(500, { error: "Could not read the lead-time alerts" });
-  const { data: done, error: doneErr } = await admin
-    .from("alert_notifications").select("order_id,sku_id,recipient_id");
-  if (doneErr) return json(500, { error: "Could not read the sent history" });
-
-  const seen = new Set((done ?? []).map((d) => `${d.order_id}-${d.sku_id}-${d.recipient_id}`));
-
-  for (const a of alerts ?? []) {
-    const text = `Order ${a.order_number}: ${a.sku_code} from ${a.supplier_name}; ` +
-      `${whole(a.days)} days, baseline ${whole(a.baseline_days)} days, ${whole(a.days_over)} days over.`;
-    for (const c of recipients) {
-      const k = `${a.order_id}-${a.sku_id}-${c.id}`;
-      if (seen.has(k)) { alreadySent++; continue; }
-      if (!posting) { sent++; continue; }            // dry run: count only
-      const err = await postToSlack(c.channel, text);
-      if (err) { failures.push({ order_number: a.order_number, error: err }); continue; }
-      // Record only after Slack said ok, so a failed post is retried next time.
-      const { error: insErr } = await admin.from("alert_notifications").insert({
-        order_id: a.order_id, sku_id: a.sku_id, alert_status: a.alert_status, recipient_id: c.id,
-      });
-      if (insErr) failures.push({ order_number: a.order_number, error: "Posted, but not recorded (may post again): " + insErr.message });
-      else seen.add(k);
-      sent++;
-    }
+  let alerts: Alert[];
+  let logs: Log[];
+  try {
+    alerts = await readAll<Alert>((from, to) =>
+      admin.from("v_lead_time_alerts")
+        .select("order_id,order_number,sku_id,sku_code,supplier_name,days,baseline_days,days_over,alert_status")
+        .order("order_number").range(from, to));
+    logs = await readAll<Log>((from, to) =>
+      admin.from("alert_notifications")
+        .select("order_id,sku_id,recipient_id,sent_at").range(from, to));
+    const { data: lkp, error: lkpErr } = await admin.from("alert_status_lkp").select("alert_status_id,status_code");
+    if (lkpErr) throw lkpErr;
+    for (const row of lkp ?? []) statusIds.set(row.status_code, row.alert_status_id);
+  } catch (e) {
+    return json(500, { error: "Could not read alerts or the sent history: " + (e instanceof Error ? e.message : String(e)) });
   }
 
-  return json(200, { mode, sent, already_sent: alreadySent, failures });
+  // For each order line and recipient: every time it was logged as sent.
+  const history = new Map<string, number[]>();
+  for (const l of logs) {
+    const k = `${l.order_id}-${l.sku_id}-${l.recipient_id}`;
+    const list = history.get(k) ?? [];
+    list.push(Date.parse(l.sent_at));
+    history.set(k, list);
+  }
+
+  const now = Date.now();
+  let sent = 0;
+  let alreadySent = 0;
+  const previews: Array<{ channel: string; text: string }> = [];
+
+  for (const c of recipients) {
+    const neu: Alert[] = [];
+    const rem: Alert[] = [];
+    const old: Alert[] = [];
+
+    for (const a of alerts) {
+      const times = history.get(`${a.order_id}-${a.sku_id}-${c.id}`);
+      if (!times) { neu.push(a); continue; }                 // never sent to this recipient
+      const last = Math.max(...times);
+      if (now - last >= REMINDER_DAYS * DAY_MS) rem.push(a); else old.push(a);
+    }
+
+    alreadySent += old.length;
+    if (neu.length + rem.length === 0) continue;             // nothing new or due: post nothing
+
+    const text = buildMessage(neu, rem, old);
+    if (!posting) { previews.push({ channel: c.channel, text }); sent += neu.length + rem.length; continue; }
+
+    // Check every status has a lookup id BEFORE posting, so a bad code never gets posted without being logged.
+    const toLog = [...neu, ...rem].map((a) => ({
+      order_id: a.order_id, sku_id: a.sku_id, alert_status_id: statusIds.get(a.alert_status), recipient_id: c.id,
+    }));
+    if (toLog.some((r) => r.alert_status_id === undefined)) {
+      failures.push({ order_number: "", error: "A status has no row in alert_status_lkp; nothing posted" });
+      continue;
+    }
+
+    const err = await postToSlack(c.channel, text);
+    if (err) { failures.push({ order_number: "", error: err }); continue; }
+
+    const { error: insErr } = await admin.from("alert_notifications").insert(toLog);
+    if (insErr) failures.push({ order_number: "", error: "Posted, but not recorded (may repeat): " + insErr.message });
+    sent += toLog.length;
+  }
+
+  return json(200, {
+    mode,
+    sent,
+    already_sent: alreadySent,
+    failures,
+    ...(mode === "dry_run" ? { preview: previews } : {}),
+  });
 });
