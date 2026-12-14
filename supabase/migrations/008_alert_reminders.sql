@@ -187,3 +187,7 @@ select
   ) as is_partial
 from public.orders o
 join public.suppliers sup on sup.supplier_id = o.supplier_id;
+
+-- 9. Read access for the dashboard KPI row. Views made in SQL get no grant for signed-in users automatically.
+--    Added after the KPI row stayed empty on Dec 13 2026. security_invoker is on, so Row Level Security still applies.
+grant select on public.v_order_status to authenticated, service_role;
