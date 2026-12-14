@@ -1,0 +1,99 @@
+# QA sheet: Dashboard (index.html), round 1
+
+Started Dec 13 2026. Tester: Dean (admin login). Claude asks one test at a time, Dean answers PASS / FAIL (plus what he saw) / SKIP.
+Rule: a failed test does not stop the run unless a later test depends on it (see "Needs"). Failed tests are fixed at the end, then re-run.
+
+## Test data (so nobody has to re-derive it)
+- 100 fake orders `QA-001` to `QA-100`, made by `tests/qa-data/seed_qa_data.sql`. Remove with `tests/qa-data/cleanup_qa_data.sql`.
+- 12 supplier + SKU pairs have a fixed baseline (Supplier A 10 days, B 12, C 14, D 16, E 18). Grace = 2 days. An alert needs MORE than baseline + 2.
+- Order number ranges: 001-012 on time | 013-024 arrived late | 025-026 arrived at baseline+2 (no alert) | 027 arrived at baseline+3 (alert) |
+  028-029 in transit at baseline+2 (no alert) | 030 in transit at baseline+3 (alert) | 031-041 in transit, not due | 042-051 in transit overdue |
+  052-059 long overdue | 060-063 partial, still in time | 064-069 partial overdue | 070-077 closed | 078-080 arrived, then closed |
+  081-085 two deliveries, complete | 086-100 pairs with no fixed baseline (3 earlier orders give a baseline of 10; QA-093 arrived late, QA-097 in transit overdue, QA-100 has no baseline so no alert).
+- Old test orders T-001..T-007 and TEST-SHOWCASE are still there. T-004 and T-005 were already posted to Slack.
+- NUMBERS BELOW ARE AS OF Dec 13 2026. Orders age out of the 90-day default range as days pass. To recheck, run:
+  `select state, count(*) from v_order_status where order_date >= current_date - 90 group by 1;`
+
+## Expected numbers (Dec 13 2026, default range = last 90 days)
+| Tile | Expected |
+|---|---|
+| Orders placed | 92 |
+| Arrived | 45 (10 of them Partial = Yes) |
+| Open | 36 |
+| Closed | 11 |
+Alert lines in the database: 47 = 16 arrived late + 17 in transit overdue + 8 long overdue + 6 partial overdue.
+Alert lines on the dashboard BEFORE the first Slack send: 45 (T-004 and T-005 are hidden because they were already posted).
+
+## Tests
+Result column: PASS / FAIL / SKIP, with a short note for FAIL.
+
+### A. KPI row
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| A1 | | Hard reload the dashboard (Cmd+Shift+R). Look above the cards. | Four tiles: Orders placed 92, Arrived 45, Open 36, Closed 11. No red message bar. | |
+| A2 | A1 | Click "Orders placed". | A list titled "Orders placed (92)" opens with columns Order, Supplier, Ordered, State, Partial, Days. Newest order first. | |
+| A3 | A1 | Click "Arrived". | "Arrived (45)". The Partial column says Yes on exactly 10 rows and No on the rest. | |
+| A4 | A1 | Click "Open". | "Open (36)". Partial is No on every row. Days for each row = days since it was ordered, up to today. | |
+| A5 | A1 | Click "Closed". | "Closed (11)". An extra Reason column. Reasons seen: Cancelled, no longer needed / Supplier could not ship / Duplicate order / Wrong item ordered / Received, order complete. | |
+| A6 | A2 | Click the same tile twice, then click a different tile. | Second click on the same tile closes the list. Clicking another tile switches to it. Only one list is open at a time. | |
+| A7 | A1 | Set the "from" date to 30 days ago, press Apply. | The tiles change. Orders placed = Arrived + Open + Closed. Orders placed list count = tile number. | |
+| A8 | A1 | Pick one SKU in the SKU filter, press Apply. | KPI tiles do NOT change (they follow dates only, by design). If you expected them to follow the SKU, mark FAIL and say so: that is a decision to revisit. | |
+| A9 | A1 | Look at the tile text. | Each tile shows a word label and a number (no colour-only meaning). Labels readable. | |
+
+### B. Lead-time alerts card
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| B1 | | Scroll to "Lead-time alerts". Count the rows. | 45 rows before the first Slack send. | |
+| B2 | B1 | Look at the Status column. | You see all four: In transit overdue, Arrived late, Long overdue, Partial overdue. Words, not just colours. | |
+| B3 | B1 | Search the list for QA-027, QA-030, QA-025, QA-028. | QA-027 (Arrived late) and QA-030 (In transit overdue) ARE listed. QA-025 and QA-028 are NOT (exactly baseline + 2 is not late). | |
+| B4 | B1 | Search for any of QA-070 to QA-080. | None are listed (closed orders never alert). | |
+| B5 | B1 | Look at QA-093, QA-097 and QA-100. | QA-093 listed as Arrived late (baseline 10, days 15, over 5). QA-097 listed as In transit overdue. QA-100 NOT listed (not enough history for a baseline). | |
+| B6 | B1 | Look at a Partial overdue row (QA-064 to QA-069). | Days = days since the ORDER date. Days over is positive. Status "Partial overdue". | |
+| B7 | B1 | Look at a Long overdue row (QA-052 to QA-059). | Days over is more than 16. Status "Long overdue". | |
+| B8 | B1 | Look at the "Last sent" column. | "Not yet" for every row (nothing from QA data has been sent). TEST-SHOWCASE may show a date. | |
+| B9 | B1 | Check numbers. | No more than one decimal anywhere. No negative "days over". | |
+| B10 | B1 | Resize to phone width (or open on your phone). | The table scrolls sideways; nothing overlaps; buttons still tappable. | |
+
+### C. Admin send time
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| C1 | | Look under the alerts table. | A "send time" picker is visible to you (admin), showing 8:00 AM, plus a Save button. | |
+| C2 | C1 | Choose 9:00 AM, press Save. | A green confirmation. After a reload the picker still says 9:00 AM. | |
+| C3 | C2 | Set it back to 8:00 AM and Save. Reload. | Shows 8:00 AM. (Claude checks the database value too.) | |
+| C4 | | Sign in as a non-admin (purchaser or site staff) and open the dashboard. | No send-time picker and no "Send to Slack" buttons. | |
+
+### D. Other dashboard cards
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| D1 | | Look at "Spend by month". | Bars render, month labels readable. Hover or tap a bar: a tooltip with the amount. | |
+| D2 | | Look at "Order units by month". | Bars render with a tooltip. | |
+| D3 | | Look at "Weekly usage". | Bars render. The three heaviest weeks are amber. | |
+| D4 | | Click the spend / units switch above the Top SKUs list. | The top 5 list re-sorts; bar widths match the numbers. | |
+| D5 | | Pick QA-SKU-01 in the SKU filter, press Apply. | Charts and the Top list narrow to that SKU only. | |
+| D6 | | Set from-date later than to-date, press Apply. | A clear plain-English message or an empty state. No broken page. | |
+| D7 | | Look at "Stock running low" (admin). | Rows for the QA sites with Used, On hand, Last delivery. | |
+| D8 | | Look at "Receipt scanner usage this month". | A card renders (a zero is fine). No error. | |
+
+### E. Slack send (this posts to your real channel; do E1 first)
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| E1 | | Press "Send test message". Confirm the popup. | Popup asks first. One short test line appears in Slack. Green message in the page. | |
+| E2 | E1 | Claude runs a dry run (no posting). Dean reads the preview. | One message: a New section first with all 45 lines in a table; columns Order, SKU, Supplier, Days Late, Status. No Reminders. | |
+| E3 | E2 | Press "Send to Slack". Confirm. | The message arrives in Slack as ONE table message, the same lines as the dry run. Aligned columns. Status words: Arrived, In transit, Long overdue, Partial. | |
+| E4 | E3 | Reload the dashboard. | The Arrived late rows (about 14) are gone from the list. In transit, Long overdue and Partial overdue rows stay, with a "Last sent" date and time in Central time. | |
+| E5 | E3 | Press "Send to Slack" again. | Nothing new to send; no second message in Slack. The page says nothing was sent or skips cleanly. | |
+| E6 | E3 | The next morning at the set time. | The scheduled job ran (Claude checks `cron.job_run_details`). Nothing new, so no Slack message yet. Reminders only after 3 days. | |
+
+### F. Phone and look (DESIGN.md)
+| ID | Needs | Steps | Expected | Result |
+|---|---|---|---|---|
+| F1 | | Open the dashboard on a phone. | KPI tiles wrap neatly (two per row), tap targets about 44px, no sideways scroll on the page itself. | |
+| F2 | | Tap each KPI tile on the phone. | The list opens under the tiles and scrolls sideways inside its card. | |
+| F3 | | Look at colours. | Nothing relies on colour alone; amber and red are always with a word. | |
+
+## Failed tests (fill in during the run; fixed at the end)
+| ID | What Dean saw | Cause | Fix | Re-test |
+|---|---|---|---|---|
+
+## Later rounds (not in this sheet yet)
+Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.

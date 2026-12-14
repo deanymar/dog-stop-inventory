@@ -67,6 +67,14 @@ async function postToSlack(channel: string, text: string): Promise<string | null
   return j.ok ? null : String(j.error ?? "unknown error");
 }
 
+// Slack wording per alert status code (alert_status_lkp.status_code). An unknown code falls back to "In transit".
+const STATUS_LABEL: Record<string, string> = {
+  "in transit overdue": "In transit",
+  "long overdue": "Long overdue",
+  "arrived late": "Arrived",
+  "partial overdue": "Partial",
+};
+
 // Whole numbers rounded down, so the message never shows decimals.
 const whole = (n: unknown) => Math.floor(Number(n) || 0);
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -81,7 +89,7 @@ function table(rows: Alert[]): string {
     sku: cut(String(a.sku_code), 10),
     supplier: cut(String(a.supplier_name), 18),
     late: String(whole(a.days_over)),
-    status: a.alert_status === "arrived late" ? "Arrived" : "In transit",
+    status: STATUS_LABEL[a.alert_status] ?? "In transit",
   }));
   const w = {
     order: Math.max(5, ...data.map((r) => r.order.length)),
