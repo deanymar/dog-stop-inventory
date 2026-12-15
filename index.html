@@ -54,8 +54,8 @@ function line(vals,labels,fmt){
 /*
  * totalsTiles(): the second tile row (spend, units, average cost, open alerts). [P7, Dec 14 2026]
  * No SKU picked: the all-SKU numbers, as before. SKU picked: that SKU's number big and the all-SKU number small after a slash,
- * like the KPI row. The average cost tile becomes the dollar DIFFERENCE from the all-SKU average (+ costs more, - costs less),
- * with the all-SKU average small, so one SKU can be compared to the rest. Open alerts count the SKU's alert lines.
+ * like the KPI row. The average cost tile shows the SKU's own average big and the dollar DIFFERENCE from the all-SKU average small
+ * (+ costs more, − costs less, like $6.25 /−$1.00 when all SKUs average $7.25), so one SKU can be compared to the rest. Open alerts count the SKU's alert lines.
  */
 function totalsTiles(SP,U,allLines,al,sku){
   const aSP=allLines.reduce((a,l)=>a+ +l.line_spend,0),aU=allLines.reduce((a,l)=>a+ +l.quantity_ordered,0);
@@ -63,7 +63,7 @@ function totalsTiles(SP,U,allLines,al,sku){
   if(!sku)return`<div class="tiles">${tile("Total spend",money(SP))}${tile("Units ordered",U.toLocaleString())}${tile("Avg landed cost",U?money(SP/U):"—")}${tile("Open alerts",al.length)}</div>`;
   const avg=U?SP/U:null,aAvg=aU?aSP/aU:null,diff=avg===null||aAvg===null?null:avg-aAvg;
   const dtxt=diff===null?"—":(diff<0?"−":"+")+money(Math.abs(diff));
-  return`<div class="tiles">${tile("Total spend",money(SP),sm(money(aSP)))}${tile("Units ordered",U.toLocaleString(),sm(aU.toLocaleString()))}${tile("Avg landed cost vs all SKUs",dtxt,aAvg===null?"":sm(money(aAvg)))}${tile("Open alerts",al.filter(a=>a.sku_id==sku).length,sm(al.length))}</div>`;
+  return`<div class="tiles">${tile("Total spend",money(SP),sm(money(aSP)))}${tile("Units ordered",U.toLocaleString(),sm(aU.toLocaleString()))}${tile("Avg landed cost",avg===null?"—":money(avg),diff===null?"":sm(dtxt))}${tile("Open alerts",al.filter(a=>a.sku_id==sku).length,sm(al.length))}</div>`;
 }
 /*
  * draw() = read three things then compute everything in the browser:
