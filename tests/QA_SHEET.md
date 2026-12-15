@@ -58,27 +58,27 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | B7 | B1 | Look at a Long overdue row (QA-052 to QA-059). | Days over is more than 16. Status "Long overdue". | PASS |
 | B8 | B1 | Look at the "Last sent" column. | A Central-time date for rows sent this morning (Dec 14, around 8:00 AM). "Not yet" for QA-028 and QA-029 only. | PASS |
 | B9 | B1 | Check numbers. | No more than one decimal anywhere. No negative "days over". | FAIL: dashboard rounds to 1 decimal, rule is round down. See F6 |
-| B10 | B1 | Resize to phone width (or open on your phone). | The table scrolls sideways; nothing overlaps; buttons still tappable. | |
+| B10 | B1 | Resize to phone width (or open on your phone). | The table scrolls sideways; nothing overlaps; buttons still tappable. | PASS |
 
 ### C. Admin send time
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| C1 | | Look under the alerts table. | A "send time" picker is visible to you (admin), showing 8:00 AM, plus a Save button. | |
-| C2 | C1 | Choose 9:00 AM, press Save. | A green confirmation. After a reload the picker still says 9:00 AM. | |
-| C3 | C2 | Set it back to 8:00 AM and Save. Reload. | Shows 8:00 AM. (Claude checks the database value too.) | |
-| C4 | | Sign in as a non-admin (purchaser or site staff) and open the dashboard. | No send-time picker and no "Send to Slack" buttons. | |
+| C1 | | Look under the alerts table. | A "send time" picker is visible to you (admin), showing 8:00 AM, plus a Save button. | PASS (visible). Move to top: F7 |
+| C2 | C1 | Choose 9:00 AM, press Save. | A green confirmation. After a reload the picker still says 9:00 AM. | PASS (DB 9) |
+| C3 | C2 | Set it back to 8:00 AM and Save. Reload. | Shows 8:00 AM. (Claude checks the database value too.) | PASS (DB 8) |
+| C4 | | Sign in as a non-admin (purchaser or site staff) and open the dashboard. | No send-time picker and no "Send to Slack" buttons. | PASS |
 
 ### D. Other dashboard cards
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
 | D1 | | Look at "Spend by month". | Bars render, month labels readable. Hover or tap a bar: a tooltip with the amount. | FAIL: first and last labels clipped. See F3 |
 | D2 | | Look at "Order units by month". | Bars render with a tooltip. | FAIL: first and last labels clipped. See F3 |
-| D3 | | Look at "Weekly usage". | Bars render. The three heaviest weeks are amber. | |
-| D4 | | Click the spend / units switch above the Top SKUs list. | The top 5 list re-sorts; bar widths match the numbers. | |
-| D5 | | Pick QA-SKU-01 in the SKU filter, press Apply. | Charts and the Top list narrow to that SKU only. | |
-| D6 | | Set from-date later than to-date, press Apply. | A clear plain-English message or an empty state. No broken page. | |
-| D7 | | Look at "Stock running low" (admin). | Rows for the QA sites with Used, On hand, Last delivery. | |
-| D8 | | Look at "Receipt scanner usage this month". | A card renders (a zero is fine). No error. | |
+| D3 | | Look at "Weekly usage". | Bars render. The three heaviest weeks are amber. | PASS |
+| D4 | | Click the spend / units switch above the Top SKUs list. | The top 5 list re-sorts; bar widths match the numbers. | PASS |
+| D5 | | Pick QA-SKU-01 in the SKU filter, press Apply. | Charts and the Top list narrow to that SKU only. | PASS |
+| D6 | | Set from-date later than to-date, press Apply. | A clear plain-English message or an empty state. No broken page. | FAIL: empty states fine, but the date boxes allow a from-date after the to-date. See F8 |
+| D7 | | Look at "Stock running low" (admin). | Rows for the QA sites with Used, On hand, Last delivery. | BLOCKED: v_stock_levels never created (known gap F31). See F9 |
+| D8 | | Look at "Receipt scanner usage this month". | A card renders (a zero is fine). No error. | BLOCKED: ai_usage_log never created (known gap F31). See F9 |
 
 ### E. Slack send (this posts to your real channel; do E1 first)
 | ID | Needs | Steps | Expected | Result |
@@ -106,6 +106,9 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | F4 (new) | Dean wants quick 30 / 60 / 90 day buttons | Only two date boxes today | Toggle next to the dates; the active one is highlighted with a word; updates the date boxes and applies | New test |
 | F5 (A8, new) | KPI tiles did not change with the SKU filter | Tiles follow dates only (by design, now reversed) | With a SKU picked, each tile shows that SKU's count big and the all-SKU total small, like 12 /92. State must be per order line for that SKU (a two-line order can have one line arrived and one open), so this needs a line-level view. Closed stays per order | A8 and A2 to A5 with a SKU |
 | F6 (B9) | Dashboard alert numbers show one decimal (13.7) | `fv()` in index.html uses toFixed(1); README 7 says alert numbers are rounded down and Slack already does | Round down (Math.floor) for days, baseline and days over in the dashboard alerts table | B9 |
+| F7 (C1) | Send time picker sits under the alerts table | With 300 rows it would be far down the page | Move it to the top of the Lead-time alerts card, beside the Send to Slack buttons | C1 |
+| F8 (D6) | From date can be later than the to date; page shows empty cards | No min / max on the date boxes | `from` max = the to-date, `to` min = the from-date, `to` max = today in the site's timezone | D6 |
+| F9 (D7, D8) | Stock running low and Receipt scanner usage cards do not exist | The database parts were never created: v_stock_levels, stock_alerts_sent, stock alert settings (PROMPTS N), ai_usage_log (J), receipt_scans (K). Security review F31 | Decide: build them now or later. Until then both cards stay hidden and these tests stay BLOCKED | D7, D8 |
 
 ## Later rounds (not in this sheet yet)
 Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.
