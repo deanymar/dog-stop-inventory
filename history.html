@@ -89,6 +89,11 @@ async function historyPage(){
   const ALLR=await Q(sb.from("close_reason_lkp").select("close_reason_id,reason_text,is_active").order("sort_order"))||[];   // every reason, so old orders still show theirs
   const isOther=c=>String(c.reason_text).trim().toLowerCase()==="other",CR=ALLR.filter(c=>c.is_active!==false).sort((a,b)=>isOther(a)-isOther(b)),   // "Other" is always the last choice, whatever its sort_order
     why=id=>{const c=ALLR.find(x=>x.close_reason_id==id);return c?c.reason_text:"No reason recorded"};
+  // [P7, Dec 14 2026] The status filter also lists the close reasons that are IN USE: one choice per reason that at least one order was closed with.
+  // Reasons nobody used are not listed, so picking one never gives an empty page. Order = the list's sort order, "Other" last. The four fixed statuses stay.
+  const usedIds=new Set(rows.filter(r=>r.o.closed_at&&r.o.close_reason_id).map(r=>String(r.o.close_reason_id)));
+  const usedR=ALLR.filter(c=>usedIds.has(String(c.close_reason_id))).sort((a,b)=>isOther(a)-isOther(b));
+  if(usedR.length)$("#hst").insertAdjacentHTML("beforeend",`<optgroup label="Closed because">${usedR.map(c=>`<option value="reason:${c.close_reason_id}">${H(c.reason_text)}</option>`).join("")}</optgroup>`);
   const bindClose=()=>document.querySelectorAll(".xcl").forEach(b=>b.onclick=async e=>{
     e.stopPropagation();const id=+b.dataset.i,n=b.dataset.n;
     if(!CR.length){await ask("No close reasons yet","The list of reasons is empty or not set up. Run migration 013, then reload.",{info:true});return}
@@ -100,7 +105,7 @@ async function historyPage(){
   });
   const draw=()=>{
     const q=$("#hq").value.trim().toLowerCase(),su=$("#hs").value,st=$("#hst").value;
-    const f=rows.filter(r=>(!q||String(r.o.order_number).toLowerCase().includes(q))&&(!su||r.o.supplier_id==su)&&(!st||r.st===st));
+    const f=rows.filter(r=>(!q||String(r.o.order_number).toLowerCase().includes(q))&&(!su||r.o.supplier_id==su)&&(!st||(st.startsWith("reason:")?String(r.o.close_reason_id)===st.slice(7):r.st===st)));
     CUR=f;
     $("#hl").innerHTML=f.length?`<div class="card" style="padding:0;overflow-x:auto"><table><tr><th>Order number</th><th>Supplier</th><th>Site</th><th>Order date</th><th>Total</th><th>Status</th><th>Lead time</th><th></th></tr>${f.map(r=>{
       const d=r.fa?Math.round((new Date(r.fa)-new Date(r.o.order_date))/864e5)+" days":"—";
