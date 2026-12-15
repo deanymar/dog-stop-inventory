@@ -296,6 +296,8 @@ await T('history',async()=>{const w=await page('history.html');ok('order T-001 l
  const w5=await page('history.html',cl);await sleep(80);
  ok('a closed order stays in the history, shows Closed with its reason, and has no trash can',/T-001/.test(w5.q('#hl').textContent)&&/Closed/.test(w5.q('#hl').textContent)&&/Duplicate order/.test(w5.q('#hl').textContent)&&!w5.q('.xcl'),w5.q('#hl').textContent.slice(0,200));
  w5.set(w5.q('#hst'),'Closed');ok('the status filter has Closed and finds it',/T-001/.test(w5.q('#hl').textContent));
+ const w7=await page('history.html',{close_reason_lkp:[{close_reason_id:1,reason_text:'Cancelled, no longer needed',sort_order:1,is_active:true},{close_reason_id:6,reason_text:'Other',sort_order:2,is_active:true},{close_reason_id:7,reason_text:'Price changed',sort_order:3,is_active:true},{close_reason_id:8,reason_text:'Lost in shipping',sort_order:4,is_active:true},{close_reason_id:9,reason_text:'Old retired reason',sort_order:5,is_active:false}]});w7.q('.xcl').click();await sleep(60);
+ ok('"Other" is always the last choice in the reason dropdown, even when its sort order is in the middle, and inactive reasons are left out',[...w7.q('#mc').options].map(o=>o.text).join('|')==='Choose a reason|Cancelled, no longer needed|Price changed|Lost in shipping|Other',[...w7.q('#mc').options].map(o=>o.text).join('|'));
  const w6=await page('history.html',{close_reason_lkp:[]});w6.q('.xcl').click();await sleep(60);
  ok('with no reasons set up it says so instead of closing',/No close reasons yet/.test(w6.q('.ov').textContent)&&!w6.q('#mc'))});
 await T('tasks',async()=>{const w=await page('tasks.html');ok('task wording is readable',/Log external order: PO-777/.test(w.q('#app').textContent));

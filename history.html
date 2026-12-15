@@ -87,7 +87,8 @@ async function historyPage(){
     msg("Exported "+(a.length-1)+" order lines.")};
   // [P7] Close reasons for the trash-can popup (table close_reason_lkp, migration 013).
   const ALLR=await Q(sb.from("close_reason_lkp").select("close_reason_id,reason_text,is_active").order("sort_order"))||[];   // every reason, so old orders still show theirs
-  const CR=ALLR.filter(c=>c.is_active!==false),why=id=>{const c=ALLR.find(x=>x.close_reason_id==id);return c?c.reason_text:"No reason recorded"};
+  const isOther=c=>String(c.reason_text).trim().toLowerCase()==="other",CR=ALLR.filter(c=>c.is_active!==false).sort((a,b)=>isOther(a)-isOther(b)),   // "Other" is always the last choice, whatever its sort_order
+    why=id=>{const c=ALLR.find(x=>x.close_reason_id==id);return c?c.reason_text:"No reason recorded"};
   const bindClose=()=>document.querySelectorAll(".xcl").forEach(b=>b.onclick=async e=>{
     e.stopPropagation();const id=+b.dataset.i,n=b.dataset.n;
     if(!CR.length){await ask("No close reasons yet","The list of reasons is empty or not set up. Run migration 013, then reload.",{info:true});return}
