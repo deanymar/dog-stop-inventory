@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   FILE: history.html = ORDER HISTORY. Lists every order placed, with status, lead time and expandable lines.
-  Reads: orders, order_lines, inventory_records, close_reason_lkp. Writes: order_lines (edit), closes orders through close_order() (migration 013).
+  Reads: orders, order_lines, inventory_records, close_reason_lkp. Writes: order_lines (edit), closes orders through close_order() (migrations 013, 014).
   Part of the Order Tracker. Loads: supabase-js (CDN), config.js, app.js, then the script below.
   Dates are approximate: P1 planning ~Nov 16-17 2026, P2 first app ~Nov 17, P3 fixes from QA testing ~Nov 17-19, P4 page split, popups, receipt page ~Nov 19-20. See README 'How dates are given'.
   Read README.md first and CODE_MAP.md to find any function.
@@ -29,7 +29,7 @@
 async function historyPage(){
   $("#app").innerHTML=I("Every order placed. Click an order to see its lines, costs and deliveries.")+`<div class="bar"><input id="hq" placeholder="Search order number"><select id="hs"><option value="">All suppliers</option>${opt(S.sup,"supplier_id","name")}</select><select id="hst"><option value="">Any status</option><option>Not received</option><option>Partly received</option><option>Received</option><option>Closed</option></select><button id="hrs">Reset filters</button><button id="hx" class="noprint">Export to Excel</button></div><div id="hl">Loading…</div>`;
   // Orders newest first, limited to 500. Lines come embedded (orders -> order_lines is a real database link).
-  const od=await Q(sb.from("orders").select("order_id,order_number,supplier_id,site_id,order_date,closed_at,close_reason,order_lines(sku_id,quantity_ordered,unit_price,unit_freight,unit_duty,unit_other,landed_unit_cost,line_spend)").order("order_date",{ascending:false}).limit(500))||[];
+  const od=await Q(sb.from("orders").select("order_id,order_number,supplier_id,site_id,order_date,closed_at,close_reason_id,order_lines(sku_id,quantity_ordered,unit_price,unit_freight,unit_duty,unit_other,landed_unit_cost,line_spend)").order("order_date",{ascending:false}).limit(500))||[];
   const ids=od.map(o=>o.order_id);
   // Deliveries are fetched SEPARATELY with .in(order_id, ids). WHY [P3-P4]: my fix-up prompt replaced the direct
   // link inventory_records -> orders with a link to order_lines, so embedding orders inside deliveries stopped
@@ -86,7 +86,8 @@ async function historyPage(){
     else saveBlob(new Blob([toCSV(a)],{type:"text/csv;charset=utf-8"}),"order-history-"+day+".csv");
     msg("Exported "+(a.length-1)+" order lines.")};
   // [P7] Close reasons for the trash-can popup (table close_reason_lkp, migration 013).
-  const CR=await Q(sb.from("close_reason_lkp").select("close_reason_id,reason_text").eq("is_active",true).order("sort_order"))||[];
+  const ALLR=await Q(sb.from("close_reason_lkp").select("close_reason_id,reason_text,is_active").order("sort_order"))||[];   // every reason, so old orders still show theirs
+  const CR=ALLR.filter(c=>c.is_active!==false),why=id=>{const c=ALLR.find(x=>x.close_reason_id==id);return c?c.reason_text:"No reason recorded"};
   const bindClose=()=>document.querySelectorAll(".xcl").forEach(b=>b.onclick=async e=>{
     e.stopPropagation();const id=+b.dataset.i,n=b.dataset.n;
     if(!CR.length){await ask("No close reasons yet","The list of reasons is empty or not set up. Run migration 013, then reload.",{info:true});return}
@@ -103,7 +104,7 @@ async function historyPage(){
     $("#hl").innerHTML=f.length?`<div class="card" style="padding:0;overflow-x:auto"><table><tr><th>Order number</th><th>Supplier</th><th>Site</th><th>Order date</th><th>Total</th><th>Status</th><th>Lead time</th><th></th></tr>${f.map(r=>{
       const d=r.fa?Math.round((new Date(r.fa)-new Date(r.o.order_date))/864e5)+" days":"—";
       const ln=r.o.order_lines.map((l,i)=>`<tr><td>${H(skuName(l.sku_id))}</td><td>${l.quantity_ordered}</td><td>${r.got[i]}</td><td>${money(l.unit_price)}</td><td>${money(l.unit_freight)}</td><td>${money(l.unit_duty)}</td><td>${money(l.unit_other)}</td><td>${money(l.landed_unit_cost)}</td><td>${money(l.line_spend)}</td><td><button class="ed" data-o="${r.o.order_id}" data-s="${l.sku_id}" title="Edit line" aria-label="Edit line">${EDIT}</button></td></tr>`).join("");
-      return`<tr class="hr" data-id="${r.o.order_id}" style="cursor:pointer"><td><b>${H(r.o.order_number)}</b></td><td>${H(nm(S.sup,"supplier_id",r.o.supplier_id,"name"))}</td><td>${H(nm(S.sites,"site_id",r.o.site_id,"name"))}</td><td>${r.o.order_date}</td><td>${money(r.tot)}</td><td>${r.st}${r.o.closed_at?`<br><small class="m">${H(r.o.close_reason||"No reason recorded")}</small>`:""}</td><td>${d}</td><td>${r.o.closed_at?"":`<button class="xcl" data-i="${r.o.order_id}" data-n="order ${H(r.o.order_number)}" title="Close order" aria-label="Close order">${TRASH}</button>`}</td></tr><tr id="d${r.o.order_id}" style="display:none"><td colspan="8" style="background:var(--bg)"><table><tr><th>SKU</th><th>Ordered</th><th>Received</th><th>Unit price</th><th>Freight</th><th>Duty/tax</th><th>Other</th><th>Landed cost</th><th>Line total</th><th></th></tr>${ln}</table></td></tr>`}).join("")}</table></div>`:'<p class="m">No orders match.</p>';
+      return`<tr class="hr" data-id="${r.o.order_id}" style="cursor:pointer"><td><b>${H(r.o.order_number)}</b></td><td>${H(nm(S.sup,"supplier_id",r.o.supplier_id,"name"))}</td><td>${H(nm(S.sites,"site_id",r.o.site_id,"name"))}</td><td>${r.o.order_date}</td><td>${money(r.tot)}</td><td>${r.st}${r.o.closed_at?`<br><small class="m">${H(why(r.o.close_reason_id))}</small>`:""}</td><td>${d}</td><td>${r.o.closed_at?"":`<button class="xcl" data-i="${r.o.order_id}" data-n="order ${H(r.o.order_number)}" title="Close order" aria-label="Close order">${TRASH}</button>`}</td></tr><tr id="d${r.o.order_id}" style="display:none"><td colspan="8" style="background:var(--bg)"><table><tr><th>SKU</th><th>Ordered</th><th>Received</th><th>Unit price</th><th>Freight</th><th>Duty/tax</th><th>Other</th><th>Landed cost</th><th>Line total</th><th></th></tr>${ln}</table></td></tr>`}).join("")}</table></div>`:'<p class="m">No orders match.</p>';
     document.querySelectorAll(".hr").forEach(t=>t.onclick=()=>{const x=$("#d"+t.dataset.id);x.style.display=x.style.display==="none"?"table-row":"none"});bindClose();bindEdit();
   };
   // Reset filters button (QA 15.9, Nov 19-20).

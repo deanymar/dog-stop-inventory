@@ -292,7 +292,7 @@ await T('history',async()=>{const w=await page('history.html');ok('order T-001 l
  ok('closing calls close_order with the order id and the chosen reason id, and deletes nothing',w2.calls().some(x=>x.op==='close_order'&&x.p&&x.p.p_order_id===1&&x.p.p_reason_id===2)&&!w2.calls().some(x=>x.op==='delete')&&/closed/.test(w2.msgText()),JSON.stringify(w2.calls().filter(x=>x.t==='rpc'))+' / '+w2.msgText());
  const w4=await page('history.html');w4.q('.xcl').click();await sleep(60);w4.q('#mn').click();await sleep(30);
  ok('Cancel closes the popup and changes nothing',!w4.q('.ov')&&!w4.calls().some(x=>x.op==='close_order'));
- const cl=Object.assign({},{orders:[{order_id:1,order_number:'T-001',supplier_id:1,site_id:1,order_date:'2026-01-01',closed_at:'2026-01-20T12:00:00Z',close_reason:'Duplicate order',order_lines:[{sku_id:1,quantity_ordered:100,unit_price:5,unit_freight:.5,unit_duty:.25,unit_other:.25,landed_unit_cost:6,line_spend:600}]}]});
+ const cl=Object.assign({},{orders:[{order_id:1,order_number:'T-001',supplier_id:1,site_id:1,order_date:'2026-01-01',closed_at:'2026-01-20T12:00:00Z',close_reason_id:2,order_lines:[{sku_id:1,quantity_ordered:100,unit_price:5,unit_freight:.5,unit_duty:.25,unit_other:.25,landed_unit_cost:6,line_spend:600}]}]});
  const w5=await page('history.html',cl);await sleep(80);
  ok('a closed order stays in the history, shows Closed with its reason, and has no trash can',/T-001/.test(w5.q('#hl').textContent)&&/Closed/.test(w5.q('#hl').textContent)&&/Duplicate order/.test(w5.q('#hl').textContent)&&!w5.q('.xcl'),w5.q('#hl').textContent.slice(0,200));
  w5.set(w5.q('#hst'),'Closed');ok('the status filter has Closed and finds it',/T-001/.test(w5.q('#hl').textContent));
@@ -420,6 +420,10 @@ await T('SKU-aware KPI tiles',async()=>{
 await T('close reason file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/013_close_reason_lkp.sql','utf8');
  ok('migration 013 has the lookup table with an integer identity key, RLS, a read policy and grants',/close_reason_id integer generated always as identity primary key/.test(m)&&/enable row level security/.test(m)&&/for select to authenticated/.test(m)&&/grant select on public\.close_reason_lkp to authenticated, service_role/.test(m));
  ok('migration 013 close_order takes a reason id, is admin and purchaser only, and never deletes an order',/close_order\(p_order_id bigint, p_reason_id integer\)/.test(m)&&/p\.role in \('admin', 'purchaser'\)/.test(m)&&!/delete from public\.orders|truncate/i.test(m))});
+await T('drop close reason text file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/014_drop_close_reason_text.sql','utf8'),sd=fs.readFileSync(root+'tests/qa-data/seed_qa_data.sql','utf8');
+ ok('migration 014 refuses to run if any order has reason text but no reason id, then drops the text column',/close_reason is not null and close_reason_id is null/.test(m)&&/raise exception/.test(m)&&/drop column if exists close_reason;/.test(m));
+ ok('migration 014 keeps the close_reason column in both views, now read from close_reason_lkp, and close_order no longer writes text',(m.match(/cr\.reason_text (as|AS) close_reason/g)||[]).length===2&&!/set closed_at = now\(\), close_reason =/.test(m)&&/set closed_at = now\(\), close_reason_id = p_reason_id/.test(m));
+ ok('the QA seed script sets close_reason_id, not text',/closed_at, close_reason_id\)/.test(sd)&&!/closed_at, close_reason\)/.test(sd))});
 await T('order line view file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/012_order_line_state.sql','utf8');
  ok('migration 012 is a read-only per-line view with security_invoker and grants for signed-in users and the service role',/create or replace view public\.v_order_line_state with \(security_invoker = true\)/.test(m)&&/grant select on public\.v_order_line_state to authenticated, service_role/.test(m)&&!/\b(drop table|delete from|truncate)\b/i.test(m))});
 await T('SKU-aware totals row',async()=>{
