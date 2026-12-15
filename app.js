@@ -308,6 +308,24 @@ function ask(title,body,o){o=o||{};return new Promise(res=>{
 })}
 
 /*
+ * askChoice(title, body, choices, o) [P7, Dec 14 2026]: like ask() but with a dropdown. choices = [[value, label], ...]. Returns the chosen
+ * value (a string) or null on Cancel, Escape or a click outside. The OK button stays off until something is chosen. o.ok = button text,
+ * o.ph = the first, empty option ("Choose a reason"). Used by the order history close-reason popup.
+ */
+function askChoice(title,body,choices,o){o=o||{};return new Promise(res=>{
+  const d=document.createElement("div");d.className="ov";
+  d.innerHTML=`<div class="mod" role="dialog" aria-modal="true"><h3>${H(title)}</h3>${body?`<p>${H(body)}</p>`:""}<p><select id="mc" style="width:100%;box-sizing:border-box"><option value="">${H(o.ph||"Choose…")}</option>${choices.map(c=>`<option value="${H(c[0])}">${H(c[1])}</option>`).join("")}</select></p><div class="mb"><button id="mn">Cancel</button><button id="my" class="pri" disabled>${H(o.ok||"OK")}</button></div></div>`;
+  document.body.appendChild(d);
+  const sel=d.querySelector("#mc"),ok=d.querySelector("#my");
+  const kd=e=>{if(e.key==="Escape"){e.stopPropagation();done(null)}};
+  const done=v=>{d.remove();document.removeEventListener("keydown",kd,true);res(v)};
+  document.addEventListener("keydown",kd,true);
+  sel.onchange=()=>{ok.disabled=!sel.value};
+  ok.onclick=()=>{if(sel.value)done(sel.value)};d.querySelector("#mn").onclick=()=>done(null);
+  d.onclick=e=>{if(e.target===d)done(null)};sel.focus();
+})}
+
+/*
  * askText(title, body, o) [P6, Dec 11 2026]: like ask() but with one typed field. Returns the typed string (it can be "" if OK is pressed
  * on an empty box) or null on Cancel, Escape or a click outside. Enter in the box = OK. o.ok = button text, o.ph = placeholder, o.auto =
  * autocomplete value (default "new-password": the field is used for a password someone ELSE will sign in with, so the browser must not
