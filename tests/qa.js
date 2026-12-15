@@ -414,12 +414,12 @@ await T('SKU-aware totals row',async()=>{
  ok('no SKU picked: the totals row is the all-SKU numbers with no small number',/Total spend \$2,600\.00 Units ordered 400 Avg landed cost \$6\.50 Open alerts 3$/.test(t()),t());
  w.set(w.q('#fs'),'1');w.q('#go').click();await sleep(150);
  ok('SKU 1 picked: spend and units show the SKU big and all SKUs small',/Total spend \$500\.00 \/\$2,600\.00 Units ordered 100 \/400/.test(t()),t());
- ok('SKU 1 picked: average cost tile is the dollar difference from the all-SKU average ($5.00 vs $6.50 = -$1.50)',/Avg landed cost vs all SKUs −\$1\.50 \/\$6\.50/.test(t()),t());
+ ok('SKU 1 picked: average cost tile is the SKU average big and the difference from the all-SKU average small ($5.00 /−$1.50 when all SKUs are $6.50)',/Avg landed cost \$5\.00 \/−\$1\.50/.test(t()),t());
  ok('SKU 1 picked: Open alerts shows that SKU\'s alert lines and the all-SKU total small (1 /3)',/Open alerts 1 \/3$/.test(t()),t());
  w.set(w.q('#fs'),'2');w.q('#go').click();await sleep(150);
- ok('SKU 2 picked: a dearer SKU shows a plus sign ($7.00 vs $6.50 = +$0.50) and 2 /3 alerts',/Avg landed cost vs all SKUs \+\$0\.50 \/\$6\.50/.test(t())&&/Open alerts 2 \/3$/.test(t()),t());
+ ok('SKU 2 picked: a dearer SKU shows a plus sign ($7.00 /+$0.50) and 2 /3 alerts',/Avg landed cost \$7\.00 \/\+\$0\.50/.test(t())&&/Open alerts 2 \/3$/.test(t()),t());
  w.set(w.q('#fs'),'');w.q('#go').click();await sleep(150);
- ok('clearing the SKU brings back the plain all-SKU totals',/Avg landed cost \$6\.50 Open alerts 3$/.test(t())&&!/vs all SKUs/.test(t()),t())});
+ ok('clearing the SKU brings back the plain all-SKU totals',/Avg landed cost \$6\.50 Open alerts 3$/.test(t())&&!/\/[−+]\$/.test(t()),t())});
 await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supabase/migrations/011_business_timezone.sql','utf8'),f=fs.readFileSync(root+'supabase/functions/send-alerts/index.ts','utf8'),c=fs.readFileSync(root+'supabase/cron/send_alerts_hourly.sql','utf8');
  ok('migration 011 adds a validated business_timezone setting with a read function for signed-in users and an admin-only setter',/business_timezone text not null default 'America\/Chicago'/.test(m)&&/is_valid_timezone/.test(m)&&/grant execute on function public\.get_business_timezone\(\) to authenticated/.test(m)&&/p\.role = 'admin'/.test(m));
  ok('migration 011 counts waiting days with the business-timezone date',/now\(\) AT TIME ZONE settings\.business_timezone/.test(m)&&!/CURRENT_DATE/.test(m));
