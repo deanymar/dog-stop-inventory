@@ -113,6 +113,8 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ## Round 1 result (Dec 14 2026)
 40 tests: 31 passed, 6 failed (A4, A8, B9, D1, D2, D6), 2 blocked (D7, D8), 1 skipped (E2). C1 passed with a layout change wanted (F7). Open items: F1 to F9 above.
 Suggested fix order: F6 (round down, tiny) > F8 (date limits) > F7 (move picker) > F3 (chart labels) > F4 (30/60/90 toggle) > F1 (site timezone, touches the database and the view) > F5 (SKU-aware tiles, new line-level view) > F2 (close reason table and order history) > F9 (stock and receipt cards, only if wanted).
+| F10 (found Dec 14, during F4) | The send time picker flashed 12:00 AM for a split second after pressing 30 / 60 / 90 days | The redraw rebuilt the picker with the first option and filled in the real hour only after the load | Cache the saved hour; show Loading... disabled before the first load; Not available if it cannot be read. PR with README D51 | Press 30 / 60 / 90 several times |
+| F3 note | Spend by month labels better but the end labels still touch the line a little (Dean: good enough for now) | Labels sit on top of the line near the ends | Later polish: place end labels above or below the line | D1, D2 |
 
 ## Later rounds (not in this sheet yet)
 Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.
