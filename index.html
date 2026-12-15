@@ -24,11 +24,22 @@
 /*
  * Builds the filter bar and calls draw(). Default range = last 90 days [P2]. A test note: orders older than
  * 90 days will not show until the From date is moved back (QA Part 7 says so).
+ * [P7] Quick buttons 30 / 60 / 90 days set both dates and apply. The From box cannot pass the To box, and the To box
+ * cannot pass today. Typing a bad range and pressing Apply shows a message instead of an empty dashboard.
  */
 function dash(){
-  const f=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
-  $("#app").innerHTML=I("Your overview: what you ordered and spent, what was used, and which orders are running late. Change the filters and press Apply.")+`<div class="bar"><select id="fs"><option value="">All SKUs</option>${opt(S.skus,"sku_id","sku_code")}</select><input type="date" id="ff" value="${f}"><input type="date" id="ft" value="${today()}"><button class="pri" id="go">Apply</button></div><div id="d">Loading…</div>`;
-  $("#go").onclick=draw;draw();
+  const ago=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10),f=ago(90);
+  // [P7] Quick range buttons (30, 60, 90 days) and date limits. The From box cannot pass the To box, the To box cannot pass today.
+  const RANGES=[30,60,90];
+  $("#app").innerHTML=I("Your overview: what you ordered and spent, what was used, and which orders are running late. Change the filters and press Apply.")+`<div class="bar"><select id="fs"><option value="">All SKUs</option>${opt(S.skus,"sku_id","sku_code")}</select><span class="rng" role="group" aria-label="Quick date range">${RANGES.map(n=>`<button class="rb${n===90?" pri":""}" data-d="${n}" aria-pressed="${n===90}">${n} days</button>`).join("")}</span><input type="date" id="ff" value="${f}"><input type="date" id="ft" value="${today()}"><button class="pri" id="go">Apply</button></div><div id="d">Loading…</div>`;
+  const ff=$("#ff"),ft=$("#ft");
+  const limits=()=>{ff.max=ft.value||today();ft.min=ff.value||"";ft.max=today()};
+  const mark=()=>document.querySelectorAll(".rb").forEach(b=>{const on=ft.value===today()&&ff.value===ago(+b.dataset.d);b.classList.toggle("pri",on);b.setAttribute("aria-pressed",on)});
+  document.querySelectorAll(".rb").forEach(b=>b.onclick=()=>{ff.value=ago(+b.dataset.d);ft.value=today();limits();mark();draw()});
+  ff.onchange=ft.onchange=()=>{limits();mark()};
+  limits();
+  $("#go").onclick=()=>{if(ff.value&&ft.value&&ff.value>ft.value){msg("The From date must be on or before the To date.",1);return}draw()};
+  draw();
 }
 /*
  * Tiny SVG line chart written by hand. WHY no chart library [P2]: fewer files and no extra CDN to trust.
