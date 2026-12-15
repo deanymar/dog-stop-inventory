@@ -38,6 +38,7 @@ orders:[{order_id:1,order_number:'T-001',supplier_id:1,site_id:1,order_date:'202
 inventory_records:[{inventory_id:1,order_id:1,sku_id:1,arrival_date:'2026-01-11',quantity_received:100}],
 usage_events:[{usage_id:1,site_id:1,sku_id:1,event_type:'use',quantity_change:-30,note:'x',created_at:new Date().toISOString()}],
 pending_tasks:[{task_id:1,task_type:'log_external_order',reference:'PO-777',status:'open',sku_id:null,site_id:null}],
+close_reason_lkp:[{close_reason_id:1,reason_text:'Cancelled, no longer needed',sort_order:1,is_active:true},{close_reason_id:2,reason_text:'Duplicate order',sort_order:2,is_active:true}],
 v_lead_time_alerts:[{order_id:6,order_number:'T-004',sku_id:1,sku_code:'TEST-1',supplier_id:1,supplier_name:'Test Supplier A',days:15,baseline_days:12.666666666666666,days_over:3,alert_status:'arrived late'}]});
 async function page(file,data,search,narrow){const d=Object.assign(base(),data||{});let html=fs.readFileSync(root+file,'utf8');
 html=html.replace(/<script src="https:\/\/cdn\.jsdelivr[^"]*"><\/script>/,()=>'<script>'+MOCK.replace('__DATA__',()=>JSON.stringify(d))+'</script>')
@@ -281,8 +282,22 @@ await T('history',async()=>{const w=await page('history.html');ok('order T-001 l
  w.q('.hr').click();w.q('.ed').click();ok('pencil opens inline editing',!!w.q('.e-q'));
  w.set(w.q('.e-q'),'50');w.q('#es').click();await sleep(40);ok('quantity below what was received is refused (test 17.7)',/cannot be less than the 100 already received/.test(w.msgText()),w.msgText());
  w.set(w.q('.e-q'),'100');w.set(w.q('.e-p'),'6');w.q('#es').click();await sleep(60);ok('saving a price change updates the line',w.calls().some(x=>x.t==='order_lines'&&x.op==='update'&&x.p.unit_price===6)&&/Line updated/.test(w.msgText()),w.msgText());
- const w2=await page('history.html');w2.q('.xdel').click();await sleep(60);ok('delete order asks on screen, mentions lines and deliveries',!!w2.q('.ov')&&/delete order T-001/.test(w2.q('.ov').textContent)&&/1 line\(s\) and 1 delivery/.test(w2.q('.ov').textContent),w2.q('.ov')&&w2.q('.ov').textContent);
- w2.q('#my').click();await sleep(100);const ops=w2.calls().filter(x=>x.op==='delete').map(x=>x.t);ok('order delete runs in safe order: deliveries, lines, order',ops.join()==='inventory_records,order_lines,orders',ops.join()+' / '+w2.msgText())});
+ const w2=await page('history.html');
+ ok('the order row has a Close order trash can and no delete button',!!w2.q('.xcl')&&!w2.q('.xdel')&&w2.q('.xcl').title==='Close order');
+ w2.q('.xcl').click();await sleep(60);
+ ok('close asks on screen with a reason dropdown (reasons from close_reason_lkp) and says nothing is deleted',!!w2.q('.ov')&&!!w2.q('#mc')&&w2.q('#mc').options.length===3&&/Nothing is deleted/.test(w2.q('.ov').textContent),w2.q('.ov')&&w2.q('.ov').textContent);
+ ok('the Close order button stays off until a reason is chosen',w2.q('#my').disabled===true);
+ w2.set(w2.q('#mc'),'2');await sleep(10);ok('choosing a reason turns the button on',w2.q('#my').disabled===false);
+ w2.q('#my').click();await sleep(100);
+ ok('closing calls close_order with the order id and the chosen reason id, and deletes nothing',w2.calls().some(x=>x.op==='close_order'&&x.p&&x.p.p_order_id===1&&x.p.p_reason_id===2)&&!w2.calls().some(x=>x.op==='delete')&&/closed/.test(w2.msgText()),JSON.stringify(w2.calls().filter(x=>x.t==='rpc'))+' / '+w2.msgText());
+ const w4=await page('history.html');w4.q('.xcl').click();await sleep(60);w4.q('#mn').click();await sleep(30);
+ ok('Cancel closes the popup and changes nothing',!w4.q('.ov')&&!w4.calls().some(x=>x.op==='close_order'));
+ const cl=Object.assign({},{orders:[{order_id:1,order_number:'T-001',supplier_id:1,site_id:1,order_date:'2026-01-01',closed_at:'2026-01-20T12:00:00Z',close_reason:'Duplicate order',order_lines:[{sku_id:1,quantity_ordered:100,unit_price:5,unit_freight:.5,unit_duty:.25,unit_other:.25,landed_unit_cost:6,line_spend:600}]}]});
+ const w5=await page('history.html',cl);await sleep(80);
+ ok('a closed order stays in the history, shows Closed with its reason, and has no trash can',/T-001/.test(w5.q('#hl').textContent)&&/Closed/.test(w5.q('#hl').textContent)&&/Duplicate order/.test(w5.q('#hl').textContent)&&!w5.q('.xcl'),w5.q('#hl').textContent.slice(0,200));
+ w5.set(w5.q('#hst'),'Closed');ok('the status filter has Closed and finds it',/T-001/.test(w5.q('#hl').textContent));
+ const w6=await page('history.html',{close_reason_lkp:[]});w6.q('.xcl').click();await sleep(60);
+ ok('with no reasons set up it says so instead of closing',/No close reasons yet/.test(w6.q('.ov').textContent)&&!w6.q('#mc'))});
 await T('tasks',async()=>{const w=await page('tasks.html');ok('task wording is readable',/Log external order: PO-777/.test(w.q('#app').textContent));
  w.q('#ta').click();ok('empty task refused',/Enter an order number or note/.test(w.msgText()));w.set(w.q('#tr'),'PO-1');w.key(w.q('#tr'),'Enter');await sleep(60);ok('Enter adds a task',/Task added/.test(w.msgText()));
  w.q('.xdel').click();await sleep(60);ok('task delete asks on screen',!!w.q('.ov'))});
@@ -402,6 +417,9 @@ await T('SKU-aware KPI tiles',async()=>{
  const n=await page('index.html',{v_order_status,__errors:{'v_order_line_state.select':{message:'relation does not exist'}}});await sleep(150);
  n.set(n.q('#fs'),'1');n.q('#go').click();await sleep(150);
  ok('if the line view cannot be read, the tiles fall back to counting orders (no error)',tile(n,'placed')==='3'&&!/\/3/.test(tile(n,'placed')))});
+await T('close reason file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/013_close_reason_lkp.sql','utf8');
+ ok('migration 013 has the lookup table with an integer identity key, RLS, a read policy and grants',/close_reason_id integer generated always as identity primary key/.test(m)&&/enable row level security/.test(m)&&/for select to authenticated/.test(m)&&/grant select on public\.close_reason_lkp to authenticated, service_role/.test(m));
+ ok('migration 013 close_order takes a reason id, is admin and purchaser only, and never deletes an order',/close_order\(p_order_id bigint, p_reason_id integer\)/.test(m)&&/p\.role in \('admin', 'purchaser'\)/.test(m)&&!/delete from public\.orders|truncate/i.test(m))});
 await T('order line view file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/012_order_line_state.sql','utf8');
  ok('migration 012 is a read-only per-line view with security_invoker and grants for signed-in users and the service role',/create or replace view public\.v_order_line_state with \(security_invoker = true\)/.test(m)&&/grant select on public\.v_order_line_state to authenticated, service_role/.test(m)&&!/\b(drop table|delete from|truncate)\b/i.test(m))});
 await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supabase/migrations/011_business_timezone.sql','utf8'),f=fs.readFileSync(root+'supabase/functions/send-alerts/index.ts','utf8'),c=fs.readFileSync(root+'supabase/cron/send_alerts_hourly.sql','utf8');
