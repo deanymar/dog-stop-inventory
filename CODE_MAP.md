@@ -28,6 +28,8 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Supabase URL and key | `config.js` |
 | Top bar, menu links, hamburger (phones), Tasks badge, profile menu | `app.js` (injected HTML at the top; `closeNav`, `#hb` handler, `fitNav()`; `NAV` list; `start()`) and the `header.compact` rules in `style.css` |
 | Lead-time alert messages and repeat reminders (every 3 days until closed) | `supabase/functions/send-alerts/index.ts` (`buildMessage`, `REMINDER_DAYS`); schedule in `supabase/cron/send_alerts_hourly.sql`; alert statuses in table `alert_status_lkp` (migration 009) |
+| Admin send time picker (top of the alerts card), alerts table, Send to Slack buttons | `index.html`: `draw()` alerts card template, `sendTimeLoad()`, `sendTimeSave()` |
+| Hand-drawn line charts (Spend, Order units): label placement and edges | `index.html`: `line()` (`an()` anchors the first and last label inside the chart) |
 | Dashboard filter bar: SKU, quick 30 / 60 / 90 day buttons, From and To dates with limits | `index.html`: `dash()` (buttons `.rb`, boxes `#ff` `#ft`, Apply `#go`); `.rng` in `style.css` |
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
 | Idle sign-out | `app.js`: `lastActive`, `idleExpired()`, the 30-second `setInterval`; limit in `config.js` `IDLE_MINUTES` |

@@ -347,5 +347,11 @@ await T('dashboard date range',async()=>{const w=await page('index.html');await 
  ok('the From box cannot pass the To box, and the To box cannot pass today',w.q('#ff').max===w.q('#ft').value&&w.q('#ft').min===w.q('#ff').value&&w.q('#ft').max===iso(0));
  w.q('#ff').value='2099-01-01';const n0=w.calls().length;w.q('#go').click();await sleep(40);
  ok('a From date after the To date shows a plain message and does not reload',/From date must be on or before the To date/.test(w.msgText())&&w.calls().length===n0)});
+await T('dashboard layout',async()=>{const w=await page('index.html');await sleep(100);const card=w.q('.al');
+ ok('the send time picker sits above the alerts table, not below it',!!card.querySelector('#sh')&&!!card.querySelector('table')&&!!(card.querySelector('#sh').compareDocumentPosition(card.querySelector('table'))&4));
+ const iso=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10),ln=d=>[{sku_id:1,quantity_ordered:100,unit_price:5,line_spend:500}];
+ const w2=await page('index.html',{orders:[{order_id:1,order_number:'Q-1',supplier_id:1,site_id:1,order_date:iso(5),order_lines:ln()},{order_id:2,order_number:'Q-2',supplier_id:1,site_id:1,order_date:iso(40),order_lines:ln()}]});await sleep(100);
+ const svgs=w2.qa('svg[aria-label="Line chart"]').filter(v=>v.querySelectorAll('text').length>=4);
+ ok('chart labels: the first label starts at the left edge and the last ends at the right edge, so none are cut off',svgs.length>0&&svgs.every(v=>{const t=[...v.querySelectorAll('text')].map(x=>x.getAttribute('text-anchor'));return t[0]==='start'&&t[t.length-1]==='end'}),String(svgs.length))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
