@@ -36,14 +36,14 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ### A. KPI row
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| A1 | | Hard reload the dashboard (Cmd+Shift+R). Look above the cards. | Four tiles: Orders placed 92, Arrived 45, Open 36, Closed 11. No red message bar. | |
-| A2 | A1 | Click "Orders placed". | A list titled "Orders placed (92)" opens with columns Order, Supplier, Ordered, State, Partial, Days. Newest order first. | |
-| A3 | A1 | Click "Arrived". | "Arrived (45)". The Partial column says Yes on exactly 10 rows and No on the rest. | |
-| A4 | A1 | Click "Open". | "Open (36)". Partial is No on every row. Days for each row = days since it was ordered, up to today. | |
-| A5 | A1 | Click "Closed". | "Closed (11)". An extra Reason column. Reasons seen: Cancelled, no longer needed / Supplier could not ship / Duplicate order / Wrong item ordered / Received, order complete. | |
-| A6 | A2 | Click the same tile twice, then click a different tile. | Second click on the same tile closes the list. Clicking another tile switches to it. Only one list is open at a time. | |
-| A7 | A1 | Set the "from" date to 30 days ago, press Apply. | The tiles change. Orders placed = Arrived + Open + Closed. Orders placed list count = tile number. | |
-| A8 | A1 | Pick one SKU in the SKU filter, press Apply. | KPI tiles do NOT change (they follow dates only, by design). If you expected them to follow the SKU, mark FAIL and say so: that is a decision to revisit. | |
+| A1 | | Hard reload the dashboard (Cmd+Shift+R). Look above the cards. | Four tiles: Orders placed 92, Arrived 45, Open 36, Closed 11. No red message bar. | PASS |
+| A2 | A1 | Click "Orders placed". | A list titled "Orders placed (92)" opens with columns Order, Supplier, Ordered, State, Partial, Days. Newest order first. | PASS |
+| A3 | A1 | Click "Arrived". | "Arrived (45)". The Partial column says Yes on exactly 10 rows and No on the rest. | PASS |
+| A4 | A1 | Click "Open". | "Open (36)". Partial is No on every row. Days for each row = days since it was ordered, up to today. | FAIL: Days is +1 in the evening (UTC date). See F1 |
+| A5 | A1 | Click "Closed". | "Closed (11)". An extra Reason column. Reasons seen: Cancelled, no longer needed / Supplier could not ship / Duplicate order / Wrong item ordered / Received, order complete. | PASS |
+| A6 | A2 | Click the same tile twice, then click a different tile. | Second click on the same tile closes the list. Clicking another tile switches to it. Only one list is open at a time. | PASS |
+| A7 | A1 | Set the "from" date to 30 days ago, press Apply. | The tiles change. Orders placed = Arrived + Open + Closed. Orders placed list count = tile number. | PASS (81/39/31/11 = DB for from-date Nov 1) |
+| A8 | A1 | Pick one SKU in the SKU filter, press Apply. | KPI tiles do NOT change (they follow dates only, by design). If you expected them to follow the SKU, mark FAIL and say so: that is a decision to revisit. | FAIL (design): tiles should follow the SKU. See F5 |
 | A9 | A1 | Look at the tile text. | Each tile shows a word label and a number (no colour-only meaning). Labels readable. | |
 
 ### B. Lead-time alerts card
@@ -71,8 +71,8 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ### D. Other dashboard cards
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| D1 | | Look at "Spend by month". | Bars render, month labels readable. Hover or tap a bar: a tooltip with the amount. | |
-| D2 | | Look at "Order units by month". | Bars render with a tooltip. | |
+| D1 | | Look at "Spend by month". | Bars render, month labels readable. Hover or tap a bar: a tooltip with the amount. | FAIL: first and last labels clipped. See F3 |
+| D2 | | Look at "Order units by month". | Bars render with a tooltip. | FAIL: first and last labels clipped. See F3 |
 | D3 | | Look at "Weekly usage". | Bars render. The three heaviest weeks are amber. | |
 | D4 | | Click the spend / units switch above the Top SKUs list. | The top 5 list re-sorts; bar widths match the numbers. | |
 | D5 | | Pick QA-SKU-01 in the SKU filter, press Apply. | Charts and the Top list narrow to that SKU only. | |
@@ -100,6 +100,11 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ## Failed tests (fill in during the run; fixed at the end)
 | ID | What Dean saw | Cause | Fix | Re-test |
 |---|---|---|---|---|
+| F1 (A4) | Days in the KPI lists is one too high at 7:39 PM Central | Dashboard and database both use the UTC date; after 6 PM Central UTC is already tomorrow | Add `sites.timezone` (default America/Chicago). Work out "today" per order in its site's timezone in the dashboard and in the alert view. Dean's rule: use the timezone where the order was placed | A4, B-tests, before and after 6 PM |
+| F2 (A5 note) | Closed list shows free-text reasons | Reason is typed text on the order | New table `close_reason_lkp` (integer key). Order history trash can opens a reason dropdown, the pick is saved on the order (`close_reason_id`) and shows in the dashboard Closed list. Decide: does the trash can still delete, or close? | Order history round |
+| F3 (D1, D2) | Order units and Spend charts: first and last value labels and month labels are cut off at the card edges (screenshot Dec 14) | Labels at the chart ends overflow the SVG | Inset the plot, anchor first label start and last label end, shorten the month labels | D1, D2 on desktop and phone |
+| F4 (new) | Dean wants quick 30 / 60 / 90 day buttons | Only two date boxes today | Toggle next to the dates; the active one is highlighted with a word; updates the date boxes and applies | New test |
+| F5 (A8, new) | KPI tiles did not change with the SKU filter | Tiles follow dates only (by design, now reversed) | With a SKU picked, each tile shows that SKU's count big and the all-SKU total small, like 12 /92. State must be per order line for that SKU (a two-line order can have one line arrived and one open), so this needs a line-level view. Closed stays per order | A8 and A2 to A5 with a SKU |
 
 ## Later rounds (not in this sheet yet)
 Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.
