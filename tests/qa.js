@@ -380,6 +380,30 @@ await T('business timezone',async()=>{
  ok('changing the timezone asks first and saves nothing until confirmed',!!pp.q('.ov')&&!pp.calls().some(x=>x.op==='set_business_timezone'));
  pp.q('#my').click();await sleep(60);
  ok('confirming saves it through set_business_timezone and tells the admin',pp.calls().some(x=>x.op==='set_business_timezone'&&x.p&&x.p.p_tz==='America/New_York')&&/Business timezone set to Eastern/.test(pp.msgText())&&pp.eval('BIZ_TZ')==='America/New_York')});
+await T('SKU-aware KPI tiles',async()=>{
+ const d1=new Date(Date.now()-10*864e5).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+ const O=(id,st,extra)=>Object.assign({order_id:id,order_number:'K-'+id,order_date:d1,supplier_id:1,supplier_name:'S',state:st,is_partial:false,first_arrival_date:null,closed_at:null,close_reason:null},extra||{});
+ const L=(id,sku,st,extra)=>Object.assign({order_id:id,order_number:'K-'+id,order_date:d1,supplier_id:1,supplier_name:'S',sku_id:sku,sku_code:'TEST-'+sku,state:st,is_partial:false,first_arrival_date:null,closed_at:null},extra||{});
+ // 3 orders: K-1 has SKU1 arrived + SKU2 open (so the order is Arrived), K-2 has SKU1 open, K-3 is closed with SKU2.
+ const v_order_status=[O(1,'Arrived',{first_arrival_date:d1}),O(2,'Open'),O(3,'Closed',{closed_at:new Date().toISOString()})];
+ const v_order_line_state=[L(1,1,'Arrived',{first_arrival_date:d1}),L(1,2,'Open'),L(2,1,'Open'),L(3,2,'Closed',{closed_at:new Date().toISOString()})];
+ const w=await page('index.html',{v_order_status,v_order_line_state});await sleep(150);
+ const tile=(x,k)=>x.q('.kpi[data-k="'+k+'"] b').textContent.replace(/\s+/g,' ').trim();
+ ok('with no SKU picked the tiles count orders, with no small number',tile(w,'placed')==='3'&&tile(w,'arrived')==='1'&&tile(w,'open')==='1'&&tile(w,'closed')==='1');
+ w.set(w.q('#fs'),'1');w.q('#go').click();await sleep(150);
+ ok('SKU 1 picked: big number is that SKU\'s order lines, small number is all-SKU orders (2 /3, 1 /1, 1 /1, 0 /1)',tile(w,'placed')==='2 /3'&&tile(w,'arrived')==='1 /1'&&tile(w,'open')==='1 /1'&&tile(w,'closed')==='0 /1');
+ w.set(w.q('#fs'),'2');w.q('#go').click();await sleep(150);
+ ok('SKU 2 picked: a two-line order counts per line (one SKU arrived, the other open) and closed follows the order',tile(w,'placed')==='2 /3'&&tile(w,'arrived')==='0 /1'&&tile(w,'open')==='1 /1'&&tile(w,'closed')==='1 /1');
+ w.q('.kpi[data-k="open"]').click();await sleep(30);
+ ok('the drill-down list shows the SKU column and only that SKU\'s lines',/SKU/.test(w.q('#dd th:nth-child(2)').textContent)&&w.q('#dd td:nth-child(2)').textContent==='TEST-2'&&w.qa('#dd tr').length===2);
+ ok('a note says the counts are for the picked SKU',/Counts are for the SKU you picked/.test(w.q('#d').textContent));
+ w.set(w.q('#fs'),'');w.q('#go').click();await sleep(150);
+ ok('clearing the SKU brings back plain order counts',tile(w,'placed')==='3'&&!/Counts are for the SKU/.test(w.q('#d').textContent));
+ const n=await page('index.html',{v_order_status,__errors:{'v_order_line_state.select':{message:'relation does not exist'}}});await sleep(150);
+ n.set(n.q('#fs'),'1');n.q('#go').click();await sleep(150);
+ ok('if the line view cannot be read, the tiles fall back to counting orders (no error)',tile(n,'placed')==='3'&&!/\/3/.test(tile(n,'placed')))});
+await T('order line view file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/012_order_line_state.sql','utf8');
+ ok('migration 012 is a read-only per-line view with security_invoker and grants for signed-in users and the service role',/create or replace view public\.v_order_line_state with \(security_invoker = true\)/.test(m)&&/grant select on public\.v_order_line_state to authenticated, service_role/.test(m)&&!/\b(drop table|delete from|truncate)\b/i.test(m))});
 await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supabase/migrations/011_business_timezone.sql','utf8'),f=fs.readFileSync(root+'supabase/functions/send-alerts/index.ts','utf8'),c=fs.readFileSync(root+'supabase/cron/send_alerts_hourly.sql','utf8');
  ok('migration 011 adds a validated business_timezone setting with a read function for signed-in users and an admin-only setter',/business_timezone text not null default 'America\/Chicago'/.test(m)&&/is_valid_timezone/.test(m)&&/grant execute on function public\.get_business_timezone\(\) to authenticated/.test(m)&&/p\.role = 'admin'/.test(m));
  ok('migration 011 counts waiting days with the business-timezone date',/now\(\) AT TIME ZONE settings\.business_timezone/.test(m)&&!/CURRENT_DATE/.test(m));
