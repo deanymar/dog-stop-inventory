@@ -44,20 +44,20 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | A6 | A2 | Click the same tile twice, then click a different tile. | Second click on the same tile closes the list. Clicking another tile switches to it. Only one list is open at a time. | PASS |
 | A7 | A1 | Set the "from" date to 30 days ago, press Apply. | The tiles change. Orders placed = Arrived + Open + Closed. Orders placed list count = tile number. | PASS (81/39/31/11 = DB for from-date Nov 1) |
 | A8 | A1 | Pick one SKU in the SKU filter, press Apply. | KPI tiles do NOT change (they follow dates only, by design). If you expected them to follow the SKU, mark FAIL and say so: that is a decision to revisit. | FAIL (design): tiles should follow the SKU. See F5 |
-| A9 | A1 | Look at the tile text. | Each tile shows a word label and a number (no colour-only meaning). Labels readable. | |
+| A9 | A1 | Look at the tile text. | Each tile shows a word label and a number (no colour-only meaning). Labels readable. | PASS |
 
 ### B. Lead-time alerts card
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| B1 | | Scroll to "Lead-time alerts". Count the rows. | 33 rows on Dec 14 (45 before the first send; Arrived late lines vanish once posted). | |
-| B2 | B1 | Look at the Status column. | You see all four: In transit overdue, Arrived late, Long overdue, Partial overdue. Words, not just colours. | |
-| B3 | B1 | Search the list for QA-027, QA-030, QA-025, QA-028. | QA-030 (In transit overdue) and QA-028, QA-029 (they reached baseline + 3 on Dec 14) ARE listed. QA-027 (Arrived late) is NOT listed because it was already posted. QA-025 is not listed (arrived exactly at baseline + 2). | |
-| B4 | B1 | Search for any of QA-070 to QA-080. | None are listed (closed orders never alert). | |
-| B5 | B1 | Look at QA-093, QA-097 and QA-100. | QA-093 was Arrived late and already posted, so it is hidden on Dec 14 (check it in the Slack message instead). QA-097 listed as In transit overdue. QA-100 NOT listed (not enough history for a baseline). | |
-| B6 | B1 | Look at a Partial overdue row (QA-064 to QA-069). | Days = days since the ORDER date. Days over is positive. Status "Partial overdue". | |
-| B7 | B1 | Look at a Long overdue row (QA-052 to QA-059). | Days over is more than 16. Status "Long overdue". | |
-| B8 | B1 | Look at the "Last sent" column. | A Central-time date for rows sent this morning (Dec 14, around 8:00 AM). "Not yet" for QA-028 and QA-029 only. | |
-| B9 | B1 | Check numbers. | No more than one decimal anywhere. No negative "days over". | |
+| B1 | | Scroll to "Lead-time alerts". Count the rows. | 33 rows on Dec 14 (45 before the first send; Arrived late lines vanish once posted). | PASS (33 rows) |
+| B2 | B1 | Look at the Status column. | You see all four: In transit overdue, Arrived late, Long overdue, Partial overdue. Words, not just colours. | PASS |
+| B3 | B1 | Search the list for QA-027, QA-030, QA-025, QA-028. | QA-030 (In transit overdue) and QA-028, QA-029 (they reached baseline + 3 on Dec 14) ARE listed. QA-027 (Arrived late) is NOT listed because it was already posted. QA-025 is not listed (arrived exactly at baseline + 2). | PASS |
+| B4 | B1 | Search for any of QA-070 to QA-080. | None are listed (closed orders never alert). | PASS |
+| B5 | B1 | Look at QA-093, QA-097 and QA-100. | QA-093 was Arrived late and already posted, so it is hidden on Dec 14 (check it in the Slack message instead). QA-097 listed as In transit overdue. QA-100 NOT listed (not enough history for a baseline). | PASS |
+| B6 | B1 | Look at a Partial overdue row (QA-064 to QA-069). | Days = days since the ORDER date. Days over is positive. Status "Partial overdue". | PASS (math right; Days +1 from F1) |
+| B7 | B1 | Look at a Long overdue row (QA-052 to QA-059). | Days over is more than 16. Status "Long overdue". | PASS |
+| B8 | B1 | Look at the "Last sent" column. | A Central-time date for rows sent this morning (Dec 14, around 8:00 AM). "Not yet" for QA-028 and QA-029 only. | PASS |
+| B9 | B1 | Check numbers. | No more than one decimal anywhere. No negative "days over". | FAIL: dashboard rounds to 1 decimal, rule is round down. See F6 |
 | B10 | B1 | Resize to phone width (or open on your phone). | The table scrolls sideways; nothing overlaps; buttons still tappable. | |
 
 ### C. Admin send time
@@ -105,6 +105,7 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | F3 (D1, D2) | Order units and Spend charts: first and last value labels and month labels are cut off at the card edges (screenshot Dec 14) | Labels at the chart ends overflow the SVG | Inset the plot, anchor first label start and last label end, shorten the month labels | D1, D2 on desktop and phone |
 | F4 (new) | Dean wants quick 30 / 60 / 90 day buttons | Only two date boxes today | Toggle next to the dates; the active one is highlighted with a word; updates the date boxes and applies | New test |
 | F5 (A8, new) | KPI tiles did not change with the SKU filter | Tiles follow dates only (by design, now reversed) | With a SKU picked, each tile shows that SKU's count big and the all-SKU total small, like 12 /92. State must be per order line for that SKU (a two-line order can have one line arrived and one open), so this needs a line-level view. Closed stays per order | A8 and A2 to A5 with a SKU |
+| F6 (B9) | Dashboard alert numbers show one decimal (13.7) | `fv()` in index.html uses toFixed(1); README 7 says alert numbers are rounded down and Slack already does | Round down (Math.floor) for days, baseline and days over in the dashboard alerts table | B9 |
 
 ## Later rounds (not in this sheet yet)
 Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.
