@@ -249,7 +249,7 @@ await T('signed out',async()=>{const w=await page('index.html',{__nosession:true
 await T('dashboard',async()=>{const w=await page('index.html');const t=w.q('.tiles').textContent;
  ok('dashboard tiles show spend $600.00 and units 100',/\$600\.00/.test(t)&&/100/.test(t),t);
  const th=w.qa('.al th').map(x=>x.textContent);ok('alerts table hides id columns and has readable headers',th.length>0&&!th.some(x=>/_id/i.test(x))&&th.includes('Days over'),th.join(','));
- ok('alerts numbers rounded (12.7 not 12.666...)',/12\.7/.test(w.q('.al').textContent)&&!/12\.666/.test(w.q('.al').textContent));
+ ok('alert numbers are rounded DOWN (12 not 12.7 or 12.666...), same as Slack (README 7)',!/\d\.\d/.test(w.q('.al table').textContent)&&!/12\.7/.test(w.q('.al').textContent)&&[...w.q('.al table').querySelectorAll('tr:nth-child(2) td')].map(td=>td.textContent).includes('12'));
  ok('alert status capitalised',/Arrived late/.test(w.q('.al').textContent));
  const hit=w.q('.hit');hit.dispatchEvent(new w.MouseEvent('mouseover',{bubbles:true,clientX:50,clientY:80}));ok('hover on a chart point shows a number box',w.q('#tip').style.display==='block'&&w.q('#tip').textContent.length>3,w.q('#tip').textContent);
  w.q('#bu').click();ok('Units toggle works',/100/.test(w.q('#top').textContent))});
