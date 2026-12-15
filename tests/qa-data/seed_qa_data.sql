@@ -80,12 +80,12 @@ begin
       end case;
       odate := case when wait is not null then today - wait else today - (lead + gap) end;
 
-      insert into public.orders (supplier_id, site_id, order_date, order_number, closed_at, close_reason)
+      insert into public.orders (supplier_id, site_id, order_date, order_number, closed_at, close_reason_id)
       values (sup[supi], st[1 + seq % 3], odate, 'QA-' || lpad(seq::text, 3, '0'),
               case when code = 'closed' then now() - ((seq % 5) || ' days')::interval
                    when code = 'arr_closed' then now() - ((seq % 3) || ' days')::interval end,
-              case when code = 'closed' then reasons[1 + i % 4]
-                   when code = 'arr_closed' then 'Received, order complete' end)
+              case when code = 'closed' then (select r.close_reason_id from public.close_reason_lkp r where r.reason_text = reasons[1 + i % 4])
+                   when code = 'arr_closed' then (select r.close_reason_id from public.close_reason_lkp r where r.reason_text = 'Received, order complete') end)
       returning order_id into oid;
 
       insert into public.order_lines (order_id, sku_id, quantity_ordered, unit_price, unit_freight, unit_duty, unit_other)
