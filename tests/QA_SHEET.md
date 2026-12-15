@@ -83,19 +83,19 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ### E. Slack send (this posts to your real channel; do E1 first)
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| E1 | | Press "Send test message". Confirm the popup. | Popup asks first. One short test line appears in Slack. Green message in the page. | |
-| E2 | E1 | Claude runs a dry run (no posting). Dean reads the preview. | One message: a New section first with all 45 lines in a table; columns Order, SKU, Supplier, Days Late, Status. No Reminders. | |
-| E3 | E2 | Press "Send to Slack". Confirm. | The message arrives in Slack as ONE table message, the same lines as the dry run. Aligned columns. Status words: Arrived, In transit, Long overdue, Partial. | |
-| E4 | E3 | Reload the dashboard. | The Arrived late rows (about 14) are gone from the list. In transit, Long overdue and Partial overdue rows stay, with a "Last sent" date and time in Central time. | |
-| E5 | E3 | Press "Send to Slack" again. | Nothing new to send; no second message in Slack. The page says nothing was sent or skips cleanly. | |
-| E6 | E3 | The next morning at the set time. | The scheduled job ran (Claude checks `cron.job_run_details`). Nothing new, so no Slack message yet. Reminders only after 3 days. | |
+| E1 | | Press "Send test message". Confirm the popup. | Popup asks first. One short test line appears in Slack. Green message in the page. | PASS |
+| E2 | E1 | Claude runs a dry run (no posting). Dean reads the preview. | One message: a New section first with all 45 lines in a table; columns Order, SKU, Supplier, Days Late, Status. No Reminders. | SKIP: superseded by the real 8 AM message |
+| E3 | E2 | Press "Send to Slack". Confirm. | The message arrives in Slack as ONE table message, the same lines as the dry run. Aligned columns. Status words: Arrived, In transit, Long overdue, Partial. | PASS (8 AM message, Dec 14) |
+| E4 | E3 | Reload the dashboard. | The Arrived late rows (about 14) are gone from the list. In transit, Long overdue and Partial overdue rows stay, with a "Last sent" date and time in Central time. | PASS (seen in B1, B8) |
+| E5 | E3 | Press "Send to Slack" again. | Nothing new to send; no second message in Slack. The page says nothing was sent or skips cleanly. | PASS |
+| E6 | E3 | The next morning at the set time. | The scheduled job ran (Claude checks `cron.job_run_details`). Nothing new, so no Slack message yet. Reminders only after 3 days. | PASS (log rows 8:00:06 AM Central; hourly job succeeded) |
 
 ### F. Phone and look (DESIGN.md)
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| F1 | | Open the dashboard on a phone. | KPI tiles wrap neatly (two per row), tap targets about 44px, no sideways scroll on the page itself. | |
-| F2 | | Tap each KPI tile on the phone. | The list opens under the tiles and scrolls sideways inside its card. | |
-| F3 | | Look at colours. | Nothing relies on colour alone; amber and red are always with a word. | |
+| F1 | | Open the dashboard on a phone. | KPI tiles wrap neatly (two per row), tap targets about 44px, no sideways scroll on the page itself. | PASS |
+| F2 | | Tap each KPI tile on the phone. | The list opens under the tiles and scrolls sideways inside its card. | PASS |
+| F3 | | Look at colours. | Nothing relies on colour alone; amber and red are always with a word. | PASS (note: amber bars hover text could say Heaviest week) |
 
 ## Failed tests (fill in during the run; fixed at the end)
 | ID | What Dean saw | Cause | Fix | Re-test |
@@ -109,6 +109,10 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | F7 (C1) | Send time picker sits under the alerts table | With 300 rows it would be far down the page | Move it to the top of the Lead-time alerts card, beside the Send to Slack buttons | C1 |
 | F8 (D6) | From date can be later than the to date; page shows empty cards | No min / max on the date boxes | `from` max = the to-date, `to` min = the from-date, `to` max = today in the site's timezone | D6 |
 | F9 (D7, D8) | Stock running low and Receipt scanner usage cards do not exist | The database parts were never created: v_stock_levels, stock_alerts_sent, stock alert settings (PROMPTS N), ai_usage_log (J), receipt_scans (K). Security review F31 | Decide: build them now or later. Until then both cards stay hidden and these tests stay BLOCKED | D7, D8 |
+
+## Round 1 result (Dec 14 2026)
+Passed 36, failed 6 (A4, A8, B9, C1 layout, D1/D2, D6), blocked 2 (D7, D8), skipped 1 (E2). Open items: F1 to F9 above.
+Suggested fix order: F6 (round down, tiny) > F8 (date limits) > F7 (move picker) > F3 (chart labels) > F4 (30/60/90 toggle) > F1 (site timezone, touches the database and the view) > F5 (SKU-aware tiles, new line-level view) > F2 (close reason table and order history) > F9 (stock and receipt cards, only if wanted).
 
 ## Later rounds (not in this sheet yet)
 Other pages: Orders, Delivery, Usage, Order history (close order with a reason), Tasks, Sites/QR, Settings, Users. Same method.
