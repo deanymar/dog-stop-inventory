@@ -106,13 +106,18 @@ function table(rows: Alert[]): string {
   return ["```", head, ...data.map(line), "```"].join("\n");
 }
 
-function todayCentral(): string {
-  return new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
+// The date in the title is the date in the business timezone (app_settings.business_timezone, migration 011).
+function todayIn(tz: string): string {
+  try {
+    return new Date().toLocaleDateString("en-US", { timeZone: tz, month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return new Date().toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
+  }
 }
 
 // The whole message for one recipient. Sections with nothing in them are left out.
-function buildMessage(neu: Alert[], rem: Alert[], old: Alert[]): string {
-  const out = [`*Lead-time alerts, ${todayCentral()}*`];
+function buildMessage(neu: Alert[], rem: Alert[], old: Alert[], tz: string): string {
+  const out = [`*Lead-time alerts, ${todayIn(tz)}*`];
   if (neu.length) out.push("", `*New (${neu.length})*`, table(neu));
   if (rem.length) out.push("", `*Reminders, every ${REMINDER_DAYS} days until closed (${rem.length})*`, table(rem));
   if (old.length) out.push("", `*Still open, sent earlier (${old.length})*`, table(old));
@@ -161,6 +166,10 @@ Deno.serve(async (req: Request) => {
   const recipients = (rows ?? []).map((r) => ({ id: r.recipient_id as number, channel: (r.slack_channel_id || r.destination) as string }));
 
   const failures: { order_number: string; error: string }[] = [];
+
+  // Business timezone for the date in the message title. Falls back to Central if it cannot be read.
+  const { data: tzRow } = await admin.from("app_settings").select("business_timezone").eq("app_settings_id", 1).maybeSingle();
+  const bizTz: string = (tzRow?.business_timezone as string | undefined) || "America/Chicago";
 
   if (mode === "test") {
     let sent = 0;
@@ -217,7 +226,7 @@ Deno.serve(async (req: Request) => {
     alreadySent += old.length;
     if (neu.length + rem.length === 0) continue;             // nothing new or due: post nothing
 
-    const text = buildMessage(neu, rem, old);
+    const text = buildMessage(neu, rem, old, bizTz);
     if (!posting) { previews.push({ channel: c.channel, text }); sent += neu.length + rem.length; continue; }
 
     // Check every status has a lookup id BEFORE posting, so a bad code never gets posted without being logged.

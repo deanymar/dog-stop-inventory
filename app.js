@@ -43,9 +43,26 @@ const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY);
 const S={sites:[],skus:[],sup:[],task:null,lines:[]};let role="none";
 /*
  * today() gives YYYY-MM-DD, the format <input type=date> uses, so dates compare correctly as text.
- * money() formats US dollars (you said all amounts are USD, Nov 17). SOURCE: MDN toLocaleString.
+ * [P7, Dec 14 2026] "Today" is the date in the BUSINESS TIMEZONE (BIZ_TZ), which an admin sets on the dashboard
+ * (database setting app_settings.business_timezone, read by loadData()). It used to be the UTC date, which is already
+ * "tomorrow" after 6 PM Central (QA test A4). BIZ_TZ is Central until the setting has loaded or if it cannot be read.
+ * dayIn(tz,d) = the calendar date of instant d in timezone tz. addDays() moves a YYYY-MM-DD date and never drifts with daylight saving.
+ * dayDiff(a,b) = whole days from date a to date b. startOfDay()/endOfDay() give the UTC instants a business day begins and ends,
+ * for filtering timestamp columns (usage events) by business day.
+ * money() formats US dollars (you said all amounts are USD, Nov 17). SOURCE: MDN toLocaleString and Intl.DateTimeFormat.
  */
-const today=()=>new Date().toISOString().slice(0,10),money=n=>"$"+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+let BIZ_TZ="America/Chicago";
+const dayIn=(tz,d)=>{const x=d||new Date();try{return x.toLocaleDateString("en-CA",{timeZone:tz})}catch(e){return x.toISOString().slice(0,10)}};
+const addDays=(day,n)=>new Date(Date.parse(day+"T00:00:00Z")+n*864e5).toISOString().slice(0,10);
+const dayDiff=(a,b)=>Math.round((Date.parse(b+"T00:00:00Z")-Date.parse(a+"T00:00:00Z"))/864e5);
+const localToUtc=(day,time,tz)=>{
+  const g=new Date(day+"T"+time+"Z");
+  try{const p=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit"}).formatToParts(g).map(x=>[x.type,x.value]));
+    const asUtc=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);
+    return new Date(g.getTime()-(asUtc-g.getTime())).toISOString()}catch(e){return g.toISOString()}
+};
+const startOfDay=day=>localToUtc(day,"00:00:00",BIZ_TZ),endOfDay=day=>localToUtc(day,"23:59:59",BIZ_TZ);
+const today=()=>dayIn(BIZ_TZ),money=n=>"$"+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 /*
  * opt() builds <option> tags from a list. The third argument can be a column name or a function
  * (used where the label combines two columns, like SKU code + description).
@@ -302,8 +319,13 @@ function askText(title,body,o){o=o||{};return new Promise(res=>{
  * Loads the three dropdown lists every page needs. Called by start() and refresh().
  */
 async function loadData(){
-  const r=await Promise.all([Q(sb.from("sites").select("*").order("name")),Q(sb.from("skus").select("*").order("sku_code")),Q(sb.from("suppliers").select("*").order("name"))]);
+  const r=await Promise.all([Q(sb.from("sites").select("*").order("name")),Q(sb.from("skus").select("*").order("sku_code")),Q(sb.from("suppliers").select("*").order("name")),bizTz()]);
   S.sites=r[0]||[];S.skus=r[1]||[];S.sup=r[2]||[];
+  if(r[3])BIZ_TZ=r[3];
+}
+// The business timezone from the database (migration 011). Silent on any error: the pages keep Central.
+async function bizTz(){
+  try{const r=await sb.rpc("get_business_timezone");return r.error||typeof r.data!=="string"||!r.data?null:r.data}catch(e){return null}
 }
 /*
  * PAGE = the current page function, so refresh() can redraw it after a save or delete.

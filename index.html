@@ -28,7 +28,7 @@
  * cannot pass today. Typing a bad range and pressing Apply shows a message instead of an empty dashboard.
  */
 function dash(){
-  const ago=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10),f=ago(90);
+  const ago=n=>addDays(today(),-n),f=ago(90); // [P7] business-timezone dates (app.js)
   // [P7] Quick range buttons (30, 60, 90 days) and date limits. The From box cannot pass the To box, the To box cannot pass today.
   const RANGES=[30,60,90];
   $("#app").innerHTML=I("Your overview: what you ordered and spent, what was used, and which orders are running late. Change the filters and press Apply.")+`<div class="bar"><select id="fs"><option value="">All SKUs</option>${opt(S.skus,"sku_id","sku_code")}</select><span class="rng" role="group" aria-label="Quick date range">${RANGES.map(n=>`<button class="rb${n===90?" pri":""}" data-d="${n}" aria-pressed="${n===90}">${n} days</button>`).join("")}</span><input type="date" id="ff" value="${f}"><input type="date" id="ft" value="${today()}"><button class="pri" id="go">Apply</button></div><div id="d">Loading…</div>`;
@@ -62,7 +62,7 @@ async function draw(){
   // Three queries run in parallel. The alerts view needs no date filter: an alert is true regardless of range.
   const r=await Promise.all([
     Q(sb.from("orders").select("order_date,order_lines(sku_id,quantity_ordered,line_spend)").gte("order_date",f).lte("order_date",t)),
-    Q(sb.from("usage_events").select("sku_id,quantity_change,created_at").eq("event_type","use").gte("created_at",f).lte("created_at",t+"T23:59:59")),
+    Q(sb.from("usage_events").select("sku_id,quantity_change,created_at").eq("event_type","use").gte("created_at",startOfDay(f)).lte("created_at",endOfDay(t))),
     Q(sb.from("v_lead_time_alerts").select("*")),
     sentLines(),
     orderStatus()]);
@@ -76,7 +76,7 @@ async function draw(){
   // Quantities are stored negative, so usage = minus the sum. is-hot = top 3 weeks in the range [P3 decision].
   // USES created_at, NOT recorded_at: the AI-built column is created_at (error found Nov 17-19).
   const W={};
-  (r[1]||[]).filter(e=>!sku||e.sku_id==sku).forEach(e=>{const d=new Date(e.created_at);d.setDate(d.getDate()-(d.getDay()+6)%7);const k=d.toISOString().slice(0,10);W[k]=(W[k]||0)-e.quantity_change});
+  (r[1]||[]).filter(e=>!sku||e.sku_id==sku).forEach(e=>{const day=dayIn(BIZ_TZ,new Date(e.created_at)),k=addDays(day,-((new Date(day+"T00:00:00Z").getUTCDay()+6)%7));W[k]=(W[k]||0)-e.quantity_change});
   const wk=Object.keys(W).sort(),hot=wk.slice().sort((a,b)=>W[b]-W[a]).slice(0,3),wm=Math.max(...wk.map(k=>W[k]),1);
   // [P6] Lead-time alerts. An "arrived late" line that was already posted to Slack is finished, so it leaves the list.
   // An "in transit overdue" line stays until it arrives, marked Posted Yes/No. If the posted state cannot be read, every alert shows.
@@ -86,7 +86,7 @@ async function draw(){
   if(sent)cols=[...cols,"posted"];
   const lastSent=a=>{const v=sent.get(key(a));return v?new Date(v).toLocaleDateString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",year:"numeric"}):"Not yet"};
   const hours=sendHour===null?"<option>Loading…</option>":hourOptions(sendHour),sendOff=sendHour===null?" disabled":"";
-  const sendTimeHtml=`<div class="bar" style="margin:12px 0 0;align-items:center"><label for="sh">Automatic send time (Central)</label><select id="sh"${sendOff}>${hours}</select><button id="sv"${sendOff}>Save</button></div><p class="m">The table goes out once a day at this hour. New alerts go once; open alerts repeat every 3 days until the order is closed.</p>`;
+  const sendTimeHtml=`<div class="bar" style="margin:12px 0 0;align-items:center"><label for="sh">Automatic send time (${H(tzName(BIZ_TZ))})</label><select id="sh"${sendOff}>${hours}</select><button id="sv"${sendOff}>Save</button></div><p class="m">The table goes out once a day at this hour. New alerts go once; open alerts repeat every 3 days until the order is closed.</p><div class="bar" style="margin:12px 0 0;align-items:center"><label for="tz">Business timezone</label><select id="tz">${tzOptions(BIZ_TZ)}</select><button id="tzv">Save</button></div><p class="m">Decides what "today" is in the whole app, and the hour the automatic send uses.</p>`;
   const fv=(c,v)=>{if(v===null||v===undefined)return"";if(typeof v==="number"&&!Number.isInteger(v)||/^-?\d+\.\d{3,}$/.test(String(v)))return Math.floor(+v);if(c==="alert_status")return String(v).replace(/^./,x=>x.toUpperCase());return v};
   const hd=c=>c==="posted"?"Last sent":c.replace(/_/g," ").replace(/^./,x=>x.toUpperCase());
   const alertNote=!sent&&all.length?'<p class="m">Posted-to-Slack status is not available yet. Run migration 007, then reload. Until then, arrived-late alerts stay listed.</p>':"";
@@ -102,7 +102,7 @@ async function draw(){
   $("#bs").onclick=()=>top("s");$("#bu").onclick=()=>top("u");top("s");
   stockCard();
   kpiBind(kpi);
-  if(role==="admin"){usageCard();$("#sl").onclick=()=>slack(false);$("#st").onclick=()=>slack(true);sendTimeLoad()}
+  if(role==="admin"){usageCard();$("#sl").onclick=()=>slack(false);$("#st").onclick=()=>slack(true);$("#tzv").onclick=bizTzSave;sendTimeLoad()}
 }
 /*
  * Boot the page.
@@ -139,8 +139,8 @@ function kpiDrill(g,k,btn){
   if(open){dd.innerHTML="";dd.dataset.open="";return}
   btn.setAttribute("aria-expanded","true");
   dd.dataset.open=k;
-  const today=new Date(),dayMs=864e5;
-  const days=o=>{const end=o.closed_at?new Date(o.closed_at):o.first_arrival_date?new Date(o.first_arrival_date):today;return Math.max(0,Math.floor((end-new Date(o.order_date))/dayMs))};
+  // [P7] Days = whole calendar days in the business timezone from the order date to the arrival, the close, or today.
+  const days=o=>{const end=o.closed_at?dayIn(BIZ_TZ,new Date(o.closed_at)):o.first_arrival_date?o.first_arrival_date:today();return Math.max(0,dayDiff(o.order_date,end))};
   const rows=g[k].slice().sort((a,b)=>a.order_date<b.order_date?1:-1);
   dd.innerHTML=`<div class="card"><h2>${KPI_LABEL[k]} (${rows.length})</h2>${rows.length?`<div style="overflow-x:auto"><table><tr><th>Order</th><th>Supplier</th><th>Ordered</th><th>State</th><th>Partial</th><th>Days</th>${k==="closed"?"<th>Reason</th>":""}</tr>${rows.map(o=>`<tr><td>${H(o.order_number)}</td><td>${H(o.supplier_name)}</td><td>${H(o.order_date)}</td><td>${H(o.state)}</td><td>${o.is_partial?"Yes":"No"}</td><td>${days(o)}</td>${k==="closed"?`<td>${H(o.close_reason||"")}</td>`:""}</tr>`).join("")}</table></div>`:'<p class="m">No orders.</p>'}</div>`;
 }
@@ -156,6 +156,19 @@ async function sentLines(){
  * Until the first load the picker shows "Loading..." and is disabled; if the load fails it says "Not available". */
 let sendHour=null;
 const hourOptions=sel=>Array.from({length:24},(_,h)=>`<option value="${h}"${h===sel?" selected":""}>${h%12||12}:00 ${h<12?"AM":"PM"}</option>`).join("");
+/* [P7, Dec 14 2026] Business timezone picker (admin only). The choices are the US timezones; the database accepts any real name
+ * (set_business_timezone, migration 011), and a name set by hand that is not in this list is shown as typed. */
+const TZ_CHOICES=[["America/New_York","Eastern"],["America/Chicago","Central"],["America/Denver","Mountain"],["America/Phoenix","Arizona"],["America/Los_Angeles","Pacific"],["America/Anchorage","Alaska"],["Pacific/Honolulu","Hawaii"]];
+const tzName=tz=>(TZ_CHOICES.find(c=>c[0]===tz)||[0,tz])[1];
+const tzOptions=sel=>(TZ_CHOICES.some(c=>c[0]===sel)?TZ_CHOICES:TZ_CHOICES.concat([[sel,sel]])).map(c=>`<option value="${H(c[0])}"${c[0]===sel?" selected":""}>${H(c[1])}</option>`).join("");
+async function bizTzSave(){
+  const tz=$("#tz").value,label=$("#tz").selectedOptions[0].text;
+  if(tz===BIZ_TZ)return;
+  if(!await ask("Change the business timezone to "+label+"?","This changes what \"today\" is for everyone, and the automatic send hour is then read in "+label+" time.",{ok:"Change timezone",safe:true})){$("#tz").value=BIZ_TZ;return}
+  const r=await sb.rpc("set_business_timezone",{p_tz:tz});
+  if(r.error){msg(nice(r.error,"save the timezone"),1);$("#tz").value=BIZ_TZ;return}
+  BIZ_TZ=tz;msg("Business timezone set to "+label+".");draw();
+}
 /*
  * sendTimeLoad() / sendTimeSave(): the admin-only "Automatic send time" picker on the alerts card. [P7, Dec 13 2026]
  * Reads app_settings.alert_send_hour (Central time) and saves it through the database function set_alert_send_hour(),
