@@ -63,6 +63,19 @@ const localToUtc=(day,time,tz)=>{
 };
 const startOfDay=day=>localToUtc(day,"00:00:00",BIZ_TZ),endOfDay=day=>localToUtc(day,"23:59:59",BIZ_TZ);
 const today=()=>dayIn(BIZ_TZ),money=n=>"$"+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+/* [P7, Dec 14 2026] Business timezone picker (admin only, on the People page; shared here so any page can show the name). The choices are the US timezones; the database accepts any real name
+ * (set_business_timezone, migration 011), and a name set by hand that is not in this list is shown as typed. */
+const TZ_CHOICES=[["America/New_York","Eastern"],["America/Chicago","Central"],["America/Denver","Mountain"],["America/Phoenix","Arizona"],["America/Los_Angeles","Pacific"],["America/Anchorage","Alaska"],["Pacific/Honolulu","Hawaii"]];
+const tzName=tz=>(TZ_CHOICES.find(c=>c[0]===tz)||[0,tz])[1];
+const tzOptions=sel=>(TZ_CHOICES.some(c=>c[0]===sel)?TZ_CHOICES:TZ_CHOICES.concat([[sel,sel]])).map(c=>`<option value="${H(c[0])}"${c[0]===sel?" selected":""}>${H(c[1])}</option>`).join("");
+async function bizTzSave(after){
+  const tz=$("#tz").value,label=$("#tz").selectedOptions[0].text;
+  if(tz===BIZ_TZ)return;
+  if(!await ask("Change the business timezone to "+label+"?","This changes what \"today\" is for everyone, and the automatic send hour is then read in "+label+" time.",{ok:"Change timezone",safe:true})){$("#tz").value=BIZ_TZ;return}
+  const r=await sb.rpc("set_business_timezone",{p_tz:tz});
+  if(r.error){msg(nice(r.error,"save the timezone"),1);$("#tz").value=BIZ_TZ;return}
+  BIZ_TZ=tz;msg("Business timezone set to "+label+".");if(after)after();
+}
 /*
  * opt() builds <option> tags from a list. The third argument can be a column name or a function
  * (used where the label combines two columns, like SKU code + description).

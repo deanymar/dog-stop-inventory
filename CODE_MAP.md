@@ -17,7 +17,7 @@ Phases and dates are approximate: P1 ~Nov 16-17 2026, P2 ~Nov 17, P3 ~Nov 17-19,
 | `setup.html` | `setup.html` | `setupPage()` |
 | `site.html?s=<site_code>` (QR code target) | `site.html` | `sitePage(code)` |
 | `account.html` | `account.html` | `accountPage()` |
-| `people.html` (admin only) | `people.html` | `peoplePage()`, `fn()` |
+| `people.html` (admin only) | `people.html` | `peoplePage()`, `fn()`, Business settings card |
 
 Every page file has the same skeleton: `<main id="app">` (the page draws itself here), `<div id="msg">` (green/red bar), then scripts in this order: supabase-js, (qrcodejs on sites only), `config.js`, `app.js`, the page's own script ending in `start("<page>", <function>)`.
 
@@ -31,7 +31,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Admin send time picker (top of the alerts card), alerts table, Send to Slack buttons | `index.html`: `draw()` alerts card template, `sendTimeLoad()`, `sendTimeSave()`; `sendHour` caches the saved hour and `hourOptions()` builds the choices (disabled until loaded) |
 | Hand-drawn line charts (Spend, Order units): label placement and edges | `index.html`: `line()` (`an()` anchors the first and last label inside the chart) |
 | What day "today" is (business timezone), date maths, usage-by-day bounds | `app.js`: `BIZ_TZ`, `today()`, `dayIn()`, `addDays()`, `dayDiff()`, `startOfDay()`, `endOfDay()`, `bizTz()` (read in `loadData()`); database setting `app_settings.business_timezone` (migration 011) |
-| Admin Business timezone picker | `index.html`: `bizTzSave()`, `TZ_CHOICES`, `tzOptions()` (next to the send time picker); database `set_business_timezone()` and `get_business_timezone()` |
+| Admin Business timezone picker (People page, Business settings card) | `app.js`: `bizTzSave()`, `TZ_CHOICES`, `tzOptions()`, `tzName()`; card markup in `people.html` `peoplePage()`; database `set_business_timezone()` and `get_business_timezone()` |
 | Dashboard filter bar: SKU, quick 30 / 60 / 90 day buttons, From and To dates with limits | `index.html`: `dash()` (buttons `.rb`, boxes `#ff` `#ft`, Apply `#go`); `.rng` in `style.css` |
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
 | Idle sign-out | `app.js`: `lastActive`, `idleExpired()`, the 30-second `setInterval`; limit in `config.js` `IDLE_MINUTES` |
