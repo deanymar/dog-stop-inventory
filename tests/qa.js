@@ -353,5 +353,12 @@ await T('dashboard layout',async()=>{const w=await page('index.html');await slee
  const w2=await page('index.html',{orders:[{order_id:1,order_number:'Q-1',supplier_id:1,site_id:1,order_date:iso(5),order_lines:ln()},{order_id:2,order_number:'Q-2',supplier_id:1,site_id:1,order_date:iso(40),order_lines:ln()}]});await sleep(100);
  const svgs=w2.qa('svg[aria-label="Line chart"]').filter(v=>v.querySelectorAll('text').length>=4);
  ok('chart labels: the first label starts at the left edge and the last ends at the right edge, so none are cut off',svgs.length>0&&svgs.every(v=>{const t=[...v.querySelectorAll('text')].map(x=>x.getAttribute('text-anchor'));return t[0]==='start'&&t[t.length-1]==='end'}),String(svgs.length))});
+await T('send time picker',async()=>{const w=await page('index.html',{app_settings:[{app_settings_id:1,alert_grace_days:2,alert_send_hour:9}]});await sleep(150);
+ ok('the send time picker shows the saved hour (9:00 AM) once loaded, and is enabled',w.q('#sh').value==='9'&&!w.q('#sh').disabled&&!w.q('#sv').disabled);
+ const seen=[];new w.MutationObserver(()=>{const e=w.q('#sh');if(e)seen.push(e.value+(e.disabled?'d':''))}).observe(w.q('#d'),{childList:true,subtree:true});
+ w.q('.rb[data-d="30"]').click();await sleep(150);
+ ok('after a quick range click the picker never flashes 12:00 AM and ends on 9:00 AM',seen.length>0&&!seen.includes('0')&&!seen.includes('0d')&&w.q('#sh').value==='9',seen.join(','));
+ const w2=await page('index.html',{app_settings:[]});await sleep(150);
+ ok('if the saved hour cannot be read the picker says Not available and stays disabled (no wrong 12:00 AM)',/Not available/.test(w2.q('#sh').textContent)&&w2.q('#sh').disabled&&w2.q('#sv').disabled)});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

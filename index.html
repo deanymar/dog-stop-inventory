@@ -85,8 +85,8 @@ async function draw(){
   let cols=all.length?Object.keys(all[0]).filter(c=>!/_id$/.test(c)):[];if(all.length&&!cols.length)cols=Object.keys(all[0]);
   if(sent)cols=[...cols,"posted"];
   const lastSent=a=>{const v=sent.get(key(a));return v?new Date(v).toLocaleDateString("en-US",{timeZone:"America/Chicago",month:"short",day:"numeric",year:"numeric"}):"Not yet"};
-  const hours=Array.from({length:24},(_,h)=>`<option value="${h}">${h%12||12}:00 ${h<12?"AM":"PM"}</option>`).join("");
-  const sendTimeHtml=`<div class="bar" style="margin:12px 0 0;align-items:center"><label for="sh">Automatic send time (Central)</label><select id="sh">${hours}</select><button id="sv">Save</button></div><p class="m">The table goes out once a day at this hour. New alerts go once; open alerts repeat every 3 days until the order is closed.</p>`;
+  const hours=sendHour===null?"<option>Loading…</option>":hourOptions(sendHour),sendOff=sendHour===null?" disabled":"";
+  const sendTimeHtml=`<div class="bar" style="margin:12px 0 0;align-items:center"><label for="sh">Automatic send time (Central)</label><select id="sh"${sendOff}>${hours}</select><button id="sv"${sendOff}>Save</button></div><p class="m">The table goes out once a day at this hour. New alerts go once; open alerts repeat every 3 days until the order is closed.</p>`;
   const fv=(c,v)=>{if(v===null||v===undefined)return"";if(typeof v==="number"&&!Number.isInteger(v)||/^-?\d+\.\d{3,}$/.test(String(v)))return Math.floor(+v);if(c==="alert_status")return String(v).replace(/^./,x=>x.toUpperCase());return v};
   const hd=c=>c==="posted"?"Last sent":c.replace(/_/g," ").replace(/^./,x=>x.toUpperCase());
   const alertNote=!sent&&all.length?'<p class="m">Posted-to-Slack status is not available yet. Run migration 007, then reload. Until then, arrived-late alerts stay listed.</p>':"";
@@ -152,21 +152,29 @@ function kpiDrill(g,k,btn){
 async function sentLines(){
   try{const r=await sb.rpc("alert_lines_sent");if(r.error||!Array.isArray(r.data))return null;return new Map(r.data.map(x=>[x.order_id+"-"+x.sku_id,x.last_sent]))}catch(e){return null}
 }
+/* [P7] sendHour caches the saved send hour, so a redraw (quick range buttons, Apply) shows it at once instead of flashing 12:00 AM.
+ * Until the first load the picker shows "Loading..." and is disabled; if the load fails it says "Not available". */
+let sendHour=null;
+const hourOptions=sel=>Array.from({length:24},(_,h)=>`<option value="${h}"${h===sel?" selected":""}>${h%12||12}:00 ${h<12?"AM":"PM"}</option>`).join("");
 /*
  * sendTimeLoad() / sendTimeSave(): the admin-only "Automatic send time" picker on the alerts card. [P7, Dec 13 2026]
  * Reads app_settings.alert_send_hour (Central time) and saves it through the database function set_alert_send_hour(),
  * which checks the admin role again. The hourly scheduler reads the same value.
  */
 async function sendTimeLoad(){
+  if(sendHour!==null&&$("#sv"))$("#sv").onclick=sendTimeSave;
   const r=await sb.from("app_settings").select("alert_send_hour").limit(1);
-  if(r.error||!r.data||!r.data[0]||!$("#sh"))return;
-  $("#sh").value=String(r.data[0].alert_send_hour);
+  if(!$("#sh"))return;
+  if(r.error||!r.data||!r.data[0]){if(sendHour===null)$("#sh").innerHTML="<option>Not available</option>";return}
+  sendHour=+r.data[0].alert_send_hour;
+  $("#sh").innerHTML=hourOptions(sendHour);$("#sh").disabled=false;$("#sv").disabled=false;
   $("#sv").onclick=sendTimeSave;
 }
 async function sendTimeSave(){
   const h=+$("#sh").value,label=$("#sh").selectedOptions[0].text;
   const r=await sb.rpc("set_alert_send_hour",{p_hour:h});
   if(r.error){msg(nice(r.error,"save the send time"),1);return}
+  sendHour=h;
   msg("Automatic send set to "+label+" Central.");
 }
 /*
