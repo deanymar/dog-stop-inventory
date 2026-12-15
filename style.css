@@ -80,3 +80,6 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .kpi span{display:block;font-size:12px;color:var(--mute)}.kpi b{font-size:20px}
 .kpi[aria-expanded="true"]{border-color:var(--a)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+
+/* [P7] Quick date range buttons on the dashboard (30, 60, 90 days). The selected one uses button.pri and aria-pressed. */
+.rng{display:inline-flex;gap:6px}
