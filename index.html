@@ -52,6 +52,20 @@ function line(vals,labels,fmt){
   return`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="Line chart"><polyline fill="none" stroke="var(--a)" stroke-width="2" points="${vals.map((v,i)=>x(i)+","+y(v)).join(" ")}"/>${vals.map((v,i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="var(--a)"/><circle class="hit" data-t="${labels[i]}: ${fmt(v)}" cx="${x(i)}" cy="${y(v)}" r="12" fill="transparent"/>`).join("")}${vals.length<=6?vals.map((v,i)=>`<text x="${x(i)}" y="${y(v)-7}" text-anchor="${an(i)}" font-size="9" fill="currentColor">${fmt(v)}</text><text x="${x(i)}" y="${h-1}" text-anchor="${an(i)}" font-size="9" fill="currentColor" opacity=".6">${labels[i]}</text>`).join(""):""}</svg><div class="m">${labels[0]} to ${labels[labels.length-1]}. Highest: ${fmt(mx)}</div>`;
 }
 /*
+ * totalsTiles(): the second tile row (spend, units, average cost, open alerts). [P7, Dec 14 2026]
+ * No SKU picked: the all-SKU numbers, as before. SKU picked: that SKU's number big and the all-SKU number small after a slash,
+ * like the KPI row. The average cost tile becomes the dollar DIFFERENCE from the all-SKU average (+ costs more, - costs less),
+ * with the all-SKU average small, so one SKU can be compared to the rest. Open alerts count the SKU's alert lines.
+ */
+function totalsTiles(SP,U,allLines,al,sku){
+  const aSP=allLines.reduce((a,l)=>a+ +l.line_spend,0),aU=allLines.reduce((a,l)=>a+ +l.quantity_ordered,0);
+  const sm=t=>` <small class="m">/${t}</small>`,tile=(l,v,small)=>`<div><span>${l}</span><b>${v}${small||""}</b></div>`;
+  if(!sku)return`<div class="tiles">${tile("Total spend",money(SP))}${tile("Units ordered",U.toLocaleString())}${tile("Avg landed cost",U?money(SP/U):"—")}${tile("Open alerts",al.length)}</div>`;
+  const avg=U?SP/U:null,aAvg=aU?aSP/aU:null,diff=avg===null||aAvg===null?null:avg-aAvg;
+  const dtxt=diff===null?"—":(diff<0?"−":"+")+money(Math.abs(diff));
+  return`<div class="tiles">${tile("Total spend",money(SP),sm(money(aSP)))}${tile("Units ordered",U.toLocaleString(),sm(aU.toLocaleString()))}${tile("Avg landed cost vs all SKUs",dtxt,aAvg===null?"":sm(money(aAvg)))}${tile("Open alerts",al.filter(a=>a.sku_id==sku).length,sm(al.length))}</div>`;
+}
+/*
  * draw() = read three things then compute everything in the browser:
  * 1) orders with their lines in the date range, 2) usage events of type "use", 3) the view v_lead_time_alerts.
  * WHY computed here, not in database functions [P2-P3]: the AI-built schema changed names, and browser code
@@ -69,7 +83,7 @@ async function draw(){
     sku?lineStates():null]);
   // Flatten orders -> lines, apply the SKU filter, then total by month (M) and by SKU (by).
   // Spend uses line_spend (generated column) so the browser never re-derives landed cost.
-  const lines=(r[0]||[]).flatMap(o=>o.order_lines.map(l=>({...l,d:o.order_date}))).filter(l=>!sku||l.sku_id==sku);
+  const allLines=(r[0]||[]).flatMap(o=>o.order_lines.map(l=>({...l,d:o.order_date}))),lines=allLines.filter(l=>!sku||l.sku_id==sku);
   const M={},by={};
   lines.forEach(l=>{const k=l.d.slice(0,7);(M[k]=M[k]||{u:0,s:0});M[k].u+=+l.quantity_ordered;M[k].s+=+l.line_spend;(by[l.sku_id]=by[l.sku_id]||{u:0,s:0});by[l.sku_id].u+=+l.quantity_ordered;by[l.sku_id].s+=+l.line_spend});
   const ks=Object.keys(M).sort(),U=lines.reduce((a,l)=>a+ +l.quantity_ordered,0),SP=lines.reduce((a,l)=>a+ +l.line_spend,0);
@@ -93,7 +107,7 @@ async function draw(){
   const alertNote=!sent&&all.length?'<p class="m">Posted-to-Slack status is not available yet. Run migration 007, then reload. Until then, arrived-late alerts stay listed.</p>':"";
   const alertBody=al.length?`<div style="overflow-x:auto"><table><tr>${cols.map(c=>`<th>${H(hd(c))}</th>`).join("")}</tr>${al.map(a=>`<tr>${cols.map(c=>`<td>${H(c==="posted"?lastSent(a):fv(c,a[c]))}</td>`).join("")}</tr>`).join("")}</table></div>`:(all.length?'<p class="m">Every late order has arrived and was posted to Slack. Nothing is open.</p>':'<p class="m">No late orders.</p>');
   const kpi=kpiGroups(r[4],f,t,sku,r[5]);
-  $("#d").innerHTML=`${kpiTiles(kpi)}<div class="tiles"><div><span>Total spend</span><b>${money(SP)}</b></div><div><span>Units ordered</span><b>${U.toLocaleString()}</b></div><div><span>Avg landed cost</span><b>${U?money(SP/U):"—"}</b></div><div><span>Open alerts</span><b>${al.length}</b></div></div>
+  $("#d").innerHTML=`${kpiTiles(kpi)}${totalsTiles(SP,U,allLines,al,sku)}
   <div class="two"><div class="card"><h2>Order units by month</h2>${line(ks.map(k=>M[k].u),ks,v=>v.toLocaleString())}</div><div class="card"><h2>Spend by month</h2>${line(ks.map(k=>M[k].s),ks,money)}</div></div>
   <div class="two"><div class="card"><div class="bar" style="margin:0 0 6px;justify-content:space-between"><h2 style="margin:0">Top 5 SKUs</h2><span><button id="bs">Spend</button> <button id="bu">Units</button></span></div><div id="top"></div></div>
   <div class="card"><h2>Weekly usage</h2>${wk.length?`<div class="wk">${wk.map(k=>`<div class="${hot.includes(k)?"hot":""}" style="height:${W[k]/wm*100}%" data-t="Week of ${k}: ${W[k]}"></div>`).join("")}</div><p class="m">Amber: the 3 heaviest weeks in this range. ${hot.map(k=>k+" ("+W[k]+")").join(", ")}</p>`:'<p class="m">No usage recorded in this range.</p>'}</div></div>
