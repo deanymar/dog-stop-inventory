@@ -404,6 +404,22 @@ await T('SKU-aware KPI tiles',async()=>{
  ok('if the line view cannot be read, the tiles fall back to counting orders (no error)',tile(n,'placed')==='3'&&!/\/3/.test(tile(n,'placed')))});
 await T('order line view file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/012_order_line_state.sql','utf8');
  ok('migration 012 is a read-only per-line view with security_invoker and grants for signed-in users and the service role',/create or replace view public\.v_order_line_state with \(security_invoker = true\)/.test(m)&&/grant select on public\.v_order_line_state to authenticated, service_role/.test(m)&&!/\b(drop table|delete from|truncate)\b/i.test(m))});
+await T('SKU-aware totals row',async()=>{
+ const d=new Date(Date.now()-5*864e5).toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+ // SKU 1: 100 units for $500 ($5.00 each). SKU 2: 300 units for $2,100 ($7.00 each). All: 400 units, $2,600, $6.50 each.
+ const orders=[{order_id:1,order_number:'A-1',supplier_id:1,site_id:1,order_date:d,order_lines:[{sku_id:1,quantity_ordered:100,line_spend:500},{sku_id:2,quantity_ordered:300,line_spend:2100}]}];
+ const al=[{order_id:1,order_number:'A-1',sku_id:1,sku_code:'TEST-1',supplier_name:'S',days:20,baseline_days:10,days_over:10,alert_status:'in transit overdue'},{order_id:1,order_number:'A-1',sku_id:2,sku_code:'TEST-2',supplier_name:'S',days:20,baseline_days:10,days_over:10,alert_status:'in transit overdue'},{order_id:2,order_number:'A-2',sku_id:2,sku_code:'TEST-2',supplier_name:'S',days:20,baseline_days:10,days_over:10,alert_status:'in transit overdue'}];
+ const w=await page('index.html',{orders,v_lead_time_alerts:al});await sleep(150);
+ const t=x=>[...[...w.qa('.tiles')].find(e=>/Total spend/.test(e.textContent)).children].map(d=>[...d.children].map(c=>c.textContent.replace(/\s+/g,' ').trim()).join(' ')).join(' ');
+ ok('no SKU picked: the totals row is the all-SKU numbers with no small number',/Total spend \$2,600\.00 Units ordered 400 Avg landed cost \$6\.50 Open alerts 3$/.test(t()),t());
+ w.set(w.q('#fs'),'1');w.q('#go').click();await sleep(150);
+ ok('SKU 1 picked: spend and units show the SKU big and all SKUs small',/Total spend \$500\.00 \/\$2,600\.00 Units ordered 100 \/400/.test(t()),t());
+ ok('SKU 1 picked: average cost tile is the dollar difference from the all-SKU average ($5.00 vs $6.50 = -$1.50)',/Avg landed cost vs all SKUs −\$1\.50 \/\$6\.50/.test(t()),t());
+ ok('SKU 1 picked: Open alerts shows that SKU\'s alert lines and the all-SKU total small (1 /3)',/Open alerts 1 \/3$/.test(t()),t());
+ w.set(w.q('#fs'),'2');w.q('#go').click();await sleep(150);
+ ok('SKU 2 picked: a dearer SKU shows a plus sign ($7.00 vs $6.50 = +$0.50) and 2 /3 alerts',/Avg landed cost vs all SKUs \+\$0\.50 \/\$6\.50/.test(t())&&/Open alerts 2 \/3$/.test(t()),t());
+ w.set(w.q('#fs'),'');w.q('#go').click();await sleep(150);
+ ok('clearing the SKU brings back the plain all-SKU totals',/Avg landed cost \$6\.50 Open alerts 3$/.test(t())&&!/vs all SKUs/.test(t()),t())});
 await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supabase/migrations/011_business_timezone.sql','utf8'),f=fs.readFileSync(root+'supabase/functions/send-alerts/index.ts','utf8'),c=fs.readFileSync(root+'supabase/cron/send_alerts_hourly.sql','utf8');
  ok('migration 011 adds a validated business_timezone setting with a read function for signed-in users and an admin-only setter',/business_timezone text not null default 'America\/Chicago'/.test(m)&&/is_valid_timezone/.test(m)&&/grant execute on function public\.get_business_timezone\(\) to authenticated/.test(m)&&/p\.role = 'admin'/.test(m));
  ok('migration 011 counts waiting days with the business-timezone date',/now\(\) AT TIME ZONE settings\.business_timezone/.test(m)&&!/CURRENT_DATE/.test(m));
