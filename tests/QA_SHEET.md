@@ -111,7 +111,7 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 | F9 (D7, D8) | Stock running low and Receipt scanner usage cards do not exist | The database parts were never created: v_stock_levels, stock_alerts_sent, stock alert settings (PROMPTS N), ai_usage_log (J), receipt_scans (K). Security review F31 | Decide: build them now or later. Until then both cards stay hidden and these tests stay BLOCKED | D7, D8 |
 
 ## Round 1 result (Dec 14 2026)
-Passed 36, failed 6 (A4, A8, B9, C1 layout, D1/D2, D6), blocked 2 (D7, D8), skipped 1 (E2). Open items: F1 to F9 above.
+40 tests: 31 passed, 6 failed (A4, A8, B9, D1, D2, D6), 2 blocked (D7, D8), 1 skipped (E2). C1 passed with a layout change wanted (F7). Open items: F1 to F9 above.
 Suggested fix order: F6 (round down, tiny) > F8 (date limits) > F7 (move picker) > F3 (chart labels) > F4 (30/60/90 toggle) > F1 (site timezone, touches the database and the view) > F5 (SKU-aware tiles, new line-level view) > F2 (close reason table and order history) > F9 (stock and receipt cards, only if wanted).
 
 ## Later rounds (not in this sheet yet)
