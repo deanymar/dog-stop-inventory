@@ -24,6 +24,12 @@ Rule: a failed test does not stop the run unless a later test depends on it (see
 Alert lines in the database: 47 = 16 arrived late + 17 in transit overdue + 8 long overdue + 6 partial overdue.
 Alert lines on the dashboard BEFORE the first Slack send: 45 (T-004 and T-005 are hidden because they were already posted).
 
+## What changed on Dec 14 2026 (the 8 AM job ran by itself, so E3, E4 and E6 happened on their own)
+- The 8:00 AM Central run posted one message and logged 46 lines (44 new, 2 reminders for T-004 and T-005). All 16 Arrived late, 8 Long overdue and 6 Partial overdue lines are logged.
+- QA-028 and QA-029 were "baseline + 2" yesterday (no alert) and are "baseline + 3" today, so they now alert. That is the boundary rule working. They are unsent and will be New tomorrow.
+- Today's KPI tiles are unchanged: 92 / 45 / 36 / 11. Alert lines in the database: 49 (16 + 19 + 8 + 6).
+- Dashboard alert rows today: 33 (49 minus the 16 Arrived late lines that were posted). Use 33 for B1, not 45.
+
 ## Tests
 Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 
@@ -43,14 +49,14 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL.
 ### B. Lead-time alerts card
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| B1 | | Scroll to "Lead-time alerts". Count the rows. | 45 rows before the first Slack send. | |
+| B1 | | Scroll to "Lead-time alerts". Count the rows. | 33 rows on Dec 14 (45 before the first send; Arrived late lines vanish once posted). | |
 | B2 | B1 | Look at the Status column. | You see all four: In transit overdue, Arrived late, Long overdue, Partial overdue. Words, not just colours. | |
-| B3 | B1 | Search the list for QA-027, QA-030, QA-025, QA-028. | QA-027 (Arrived late) and QA-030 (In transit overdue) ARE listed. QA-025 and QA-028 are NOT (exactly baseline + 2 is not late). | |
+| B3 | B1 | Search the list for QA-027, QA-030, QA-025, QA-028. | QA-030 (In transit overdue) and QA-028, QA-029 (they reached baseline + 3 on Dec 14) ARE listed. QA-027 (Arrived late) is NOT listed because it was already posted. QA-025 is not listed (arrived exactly at baseline + 2). | |
 | B4 | B1 | Search for any of QA-070 to QA-080. | None are listed (closed orders never alert). | |
-| B5 | B1 | Look at QA-093, QA-097 and QA-100. | QA-093 listed as Arrived late (baseline 10, days 15, over 5). QA-097 listed as In transit overdue. QA-100 NOT listed (not enough history for a baseline). | |
+| B5 | B1 | Look at QA-093, QA-097 and QA-100. | QA-093 was Arrived late and already posted, so it is hidden on Dec 14 (check it in the Slack message instead). QA-097 listed as In transit overdue. QA-100 NOT listed (not enough history for a baseline). | |
 | B6 | B1 | Look at a Partial overdue row (QA-064 to QA-069). | Days = days since the ORDER date. Days over is positive. Status "Partial overdue". | |
 | B7 | B1 | Look at a Long overdue row (QA-052 to QA-059). | Days over is more than 16. Status "Long overdue". | |
-| B8 | B1 | Look at the "Last sent" column. | "Not yet" for every row (nothing from QA data has been sent). TEST-SHOWCASE may show a date. | |
+| B8 | B1 | Look at the "Last sent" column. | A Central-time date for rows sent this morning (Dec 14, around 8:00 AM). "Not yet" for QA-028 and QA-029 only. | |
 | B9 | B1 | Check numbers. | No more than one decimal anywhere. No negative "days over". | |
 | B10 | B1 | Resize to phone width (or open on your phone). | The table scrolls sideways; nothing overlaps; buttons still tappable. | |
 
