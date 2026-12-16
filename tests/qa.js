@@ -466,5 +466,8 @@ await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supaba
  ok('migration 011 adds a validated business_timezone setting with a read function for signed-in users and an admin-only setter',/business_timezone text not null default 'America\/Chicago'/.test(m)&&/is_valid_timezone/.test(m)&&/grant execute on function public\.get_business_timezone\(\) to authenticated/.test(m)&&/p\.role = 'admin'/.test(m));
  ok('migration 011 counts waiting days with the business-timezone date',/now\(\) AT TIME ZONE settings\.business_timezone/.test(m)&&!/CURRENT_DATE/.test(m));
  ok('send-alerts titles the message with the business timezone date and the hourly job reads the setting, not a hardcoded Central',/business_timezone/.test(f)&&/todayIn\(tz\)/.test(f)&&!/todayCentral/.test(f)&&/business_timezone/.test(c)&&!/at time zone 'America\/Chicago'/.test(c))});
+await T('order number case rule',async()=>{const l=fs.readFileSync(root+'log.html','utf8'),m=fs.readFileSync(root+'supabase/migrations/015_order_number_case_unique.sql','utf8');
+ ok('log.html saves the order number in capitals with the ends trimmed',/value\.trim\(\)\.toUpperCase\(\)/.test(l));
+ ok('migration 015 adds a unique rule on the uppercase order number per supplier',/create unique index if not exists orders_number_upper_supplier_uq on public\.orders \(upper\(btrim\(order_number\)\), supplier_id\)/.test(m))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

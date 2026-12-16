@@ -72,7 +72,7 @@ function logPage(){
   // cannot run a database transaction) -> mark any pending task done -> stay on page (or go to tasks if started from one).
   // Duplicate order number for the same supplier is refused by a database unique rule and shown in plain words.
   $("#sv").onclick=async()=>{
-    const nm=$("#on").value.trim();
+    const nm=$("#on").value.trim().toUpperCase();
     if(!nm)return msg("Enter the order number from the supplier.",1);
     if(!$("#su").value||$("#su").value==="__new")return msg("Choose a supplier, or add the new one first.",1);
     if(!$("#si").value)return msg("Choose a destination site. Add one on the Sites page first if there are none.",1);

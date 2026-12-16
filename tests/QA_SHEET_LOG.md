@@ -45,125 +45,133 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL. "Claude checks" =
 ### A. Page load and layout
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| A1 | | Hard reload Log order (Cmd+Shift+R). | Two cards (Order, Lines) and a Save order button. A short hint sentence at the top. No red message bar. | |
-| A2 | A1 | Look at the Order card. | Boxes: Order number (from supplier), Supplier, Destination site, Order date. Supplier and site dropdowns are filled. Order date shows today's date in Central time. | |
-| A3 | A1 | Open the Supplier dropdown, scroll to the end. Then the SKU dropdown. | The LAST item in each is "+ Add new supplier…" and "+ Add new SKU…". Nothing else after it. | |
-| A4 | A1 | Look at the Lines card before typing. | Freight, duty and other start at 0. Landed unit cost $0.00, Line total $0.00. The lines table is empty. | |
-| A5 | A1 | After 6 PM Central, look at the Order date. | It is TODAY's Central date, not tomorrow's (this was the UTC bug, QA A4 on the dashboard). Do this one in the evening. | |
+| A1 | | Hard reload Log order (Cmd+Shift+R). | Two cards (Order, Lines) and a Save order button. A short hint sentence at the top. No red message bar. | PASS |
+| A2 | A1 | Look at the Order card. | Boxes: Order number (from supplier), Supplier, Destination site, Order date. Supplier and site dropdowns are filled. Order date shows today's date in Central time. | PASS |
+| A3 | A1 | Open the Supplier dropdown, scroll to the end. Then the SKU dropdown. | The LAST item in each is "+ Add new supplier…" and "+ Add new SKU…". Nothing else after it. | PASS |
+| A4 | A1 | Look at the Lines card before typing. | Freight, duty and other start at 0. Landed unit cost $0.00, Line total $0.00. The lines table is empty. | PASS |
+| A5 | A1 | After 6 PM Central, look at the Order date. | It is TODAY's Central date, not tomorrow's (this was the UTC bug, QA A4 on the dashboard). Do this one in the evening. | PASS |
 
 ### B. Live cost preview
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| B1 | A1 | Quantity 100, Unit price 5, freight 0.5, duty 0.25, other 0.25. | Landed unit cost $6.00, Line total $600.00. Both update as you type, no button needed. | |
-| B2 | B1 | Clear the quantity. | Line total goes to $0.00; landed cost stays $6.00. | |
-| B3 | B1 | Type only a price (quantity empty) and leave the rest 0. | No error, no NaN, no blank. Dollar amounts with 2 decimals. | |
-| B4 | B1 | Quantity 3, price 3.335, others 0. Note the Line total. Claude later reads the saved line_spend (see D2 pattern). | Record both numbers. Expected: they match to the cent. If the preview shows $10.00 and the database says 10.01 (or the reverse), that is a FAIL: preview computed in the browser, stored value rounded by the database. | |
+| B1 | A1 | Quantity 100, Unit price 5, freight 0.5, duty 0.25, other 0.25. | Landed unit cost $6.00, Line total $600.00. Both update as you type, no button needed. | PASS |
+| B2 | B1 | Clear the quantity. | Line total goes to $0.00; landed cost stays $6.00. | PASS |
+| B3 | B1 | Type only a price (quantity empty) and leave the rest 0. | No error, no NaN, no blank. Dollar amounts with 2 decimals. | PASS |
+| B4 | B1 | Quantity 3, price 3.335, others 0. Note the Line total. Claude later reads the saved line_spend (see D2 pattern). | Record both numbers. Expected: they match to the cent. If the preview shows $10.00 and the database says 10.01 (or the reverse), that is a FAIL: preview computed in the browser, stored value rounded by the database. | FAIL: preview $10.00, database $10.01 (see failed table) |
 
 ### C. Lines: add, edit, remove, checks
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| C1 | B1 | Choose QA-SKU-01, quantity 100, price 5, freight 0.5, duty 0.25, other 0.25, press Add line. | One row in the table: SKU, Qty 100, Landed cost $6.00, Total $600.00, with pencil and trash buttons. Quantity and price boxes clear; freight/duty/other keep their values. | |
-| C2 | C1 | Add a second line with QA-SKU-02, quantity 40, price 3. | Two rows. The first row is unchanged. | |
-| C3 | C2 | Press the pencil on the first line. | The line leaves the table and its values go back into the boxes (SKU, quantity, price, freight, duty, other). The preview shows $6.00 / $600.00. Focus is in Quantity. | |
-| C4 | C3 | Change the quantity to 120 and press Add line. | One row for the SKU again with Qty 120 and Total $720.00. No duplicate row. | |
-| C5 | C2 | Try Add line with no SKU chosen, then with quantity 0, then with a blank price. | Each time a red message in plain words ("Choose a SKU…", "Enter a quantity and a unit price."). No row added. | |
-| C6 | C2 | Try to add QA-SKU-01 again while it is already in the table. | Red message "That SKU is already on this order." No second row. | |
-| C7 | C2 | Press the trash on a line. Press Cancel. Press the trash again and confirm. | A popup "Are you sure you want to remove this line?" (an on-screen popup, not a browser alert). Cancel keeps the line; Remove deletes only that line. | |
-| C8 | C2 | Try a price of 0 (free sample), a quantity of 2.5, and a price of -5. | Record what happens for each. Expected: 0 is accepted (price just needs to be filled in); 2.5 is accepted (step any); -5 is stopped with a readable message either now or when saving (see E5). Dean decides if any of these should be blocked earlier. | |
+| C1 | B1 | Choose QA-SKU-01, quantity 100, price 5, freight 0.5, duty 0.25, other 0.25, press Add line. | One row in the table: SKU, Qty 100, Landed cost $6.00, Total $600.00, with pencil and trash buttons. Quantity and price boxes clear; freight/duty/other keep their values. | PASS |
+| C2 | C1 | Add a second line with QA-SKU-02, quantity 40, price 3. | Two rows. The first row is unchanged. | PASS |
+| C3 | C2 | Press the pencil on the first line. | The line leaves the table and its values go back into the boxes (SKU, quantity, price, freight, duty, other). The preview shows $6.00 / $600.00. Focus is in Quantity. | PASS |
+| C4 | C3 | Change the quantity to 120 and press Add line. | One row for the SKU again with Qty 120 and Total $720.00. No duplicate row. | PASS |
+| C5 | C2 | Try Add line with no SKU chosen, then with quantity 0, then with a blank price. | Each time a red message in plain words ("Choose a SKU…", "Enter a quantity and a unit price."). No row added. | PASS |
+| C6 | C2 | Try to add QA-SKU-01 again while it is already in the table. | Red message "That SKU is already on this order." No second row. | PASS |
+| C7 | C2 | Press the trash on a line. Press Cancel. Press the trash again and confirm. | A popup "Are you sure you want to remove this line?" (an on-screen popup, not a browser alert). Cancel keeps the line; Remove deletes only that line. | PASS |
+| C8 | C2 | Try a price of 0 (free sample), a quantity of 2.5, and a price of -5. | Record what happens for each. Expected: 0 is accepted (price just needs to be filled in); 2.5 is accepted (step any); -5 is stopped with a readable message either now or when saving (see E5). Dean decides if any of these should be blocked earlier. | PASS (price 0 and qty 2.5 accepted; negative price blocked on save for now, entry block requested) |
 
 ### D. Saving an order
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| D1 | C2 | With the Order card empty, press Save order. Then fill the order number only and Save. Then pick a supplier too and Save with no lines. | Three different red messages, in this order of checks: order number, then supplier, then site, then "Add at least one line." Nothing saved. | |
-| D2 | C2 | Order number `LOGQA-001`, supplier QA Supplier A, site qa-s1, today's date, two lines (as C1 + C2). Press Save order. | Green "Order saved." The page resets to empty. The notification badge in the header does not show an error. **Claude checks:** one `orders` row LOGQA-001 with the right supplier, site and date; two `order_lines` rows; landed_unit_cost 6.00 and line_spend 600.00 on the first. | |
-| D3 | D2 | Open Order history. | LOGQA-001 is at or near the top with the right supplier, site, date, total (sum of the two lines) and status "Not received". Click it: both lines with costs. | |
-| D4 | D2 | Open the dashboard. | Orders placed and Open each went up by 1 (check against the number before). | |
-| D5 | C2 | Fill an order and press Save order twice very fast (or double-click). | Exactly ONE order is created (the button turns off while saving). **Claude checks** there is one LOGQA row, not two. | |
-| D6 | D2 | Save an order with a date from last month. | It saves with that date; Order history shows that date; the dashboard counts it in the right month's Spend chart. | |
+| D1 | C2 | With the Order card empty, press Save order. Then fill the order number only and Save. Then pick a supplier too and Save with no lines. | Three different red messages, in this order of checks: order number, then supplier, then site, then "Add at least one line." Nothing saved. | PASS (supplier and site checks not reachable: both dropdowns are preselected) |
+| D2 | C2 | Order number `LOGQA-001`, supplier QA Supplier A, site qa-s1, today's date, two lines (as C1 + C2). Press Save order. | Green "Order saved." The page resets to empty. The notification badge in the header does not show an error. **Claude checks:** one `orders` row LOGQA-001 with the right supplier, site and date; two `order_lines` rows; landed_unit_cost 6.00 and line_spend 600.00 on the first. | PASS |
+| D3 | D2 | Open Order history. | LOGQA-001 is at or near the top with the right supplier, site, date, total (sum of the two lines) and status "Not received". Click it: both lines with costs. | PASS |
+| D4 | D2 | Open the dashboard. | Orders placed and Open each went up by 1 (check against the number before). | PASS |
+| D5 | C2 | Fill an order and press Save order twice very fast (or double-click). | Exactly ONE order is created (the button turns off while saving). **Claude checks** there is one LOGQA row, not two. | PASS |
+| D6 | D2 | Save an order with a date from last month. | It saves with that date; Order history shows that date; the dashboard counts it in the right month's Spend chart. | PASS |
 
 ### E. Duplicates and rollback
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| E1 | D2 | Log `LOGQA-001` again for the SAME supplier (QA Supplier A) with any line. | Red message "Order LOGQA-001 already exists for this supplier." Nothing new is created. The form keeps what you typed (the Save button is on again). | |
-| E2 | E1 | Log `LOGQA-001` for a DIFFERENT supplier (QA Supplier B). | Saves. (Same number, different supplier is allowed.) | |
-| E3 | D2 | Type the order number with spaces around it: `  LOGQA-002  `. Save. | Saved as `LOGQA-002` (trimmed). **Claude checks** the stored value has no spaces. | |
-| E4 | D2 | Type `logqa-001` (lowercase) for QA Supplier A and save. | Record what happens. The database rule is exact text, so a lowercase twin is probably ACCEPTED. Dean decides if order numbers should be case-insensitive. | |
-| E5 | C8 | Add a line with a negative price (for example -5) and press Save order. | A readable red message ("Quantity must be more than 0 and costs cannot be negative.") and the order is NOT left behind. **Claude checks** there is no LOGQA row without lines (the order is deleted again after the lines fail). | |
-| E6 | E5 | Look at Order history and the dashboard counts. | No half-saved order appears. Counts unchanged by the failed save. | |
+| E1 | D2 | Log `LOGQA-001` again for the SAME supplier (QA Supplier A) with any line. | Red message "Order LOGQA-001 already exists for this supplier." Nothing new is created. The form keeps what you typed (the Save button is on again). | PASS |
+| E2 | E1 | Log `LOGQA-001` for a DIFFERENT supplier (QA Supplier B). | Saves. (Same number, different supplier is allowed.) | PASS |
+| E3 | D2 | Type the order number with spaces around it: `  LOGQA-002  `. Save. | Saved as `LOGQA-002` (trimmed). **Claude checks** the stored value has no spaces. | PASS |
+| E4 | D2 | Type `logqa-001` (lowercase) for QA Supplier A and save. | Record what happens. The database rule is exact text, so a lowercase twin is probably ACCEPTED. Dean decides if order numbers should be case-insensitive. | FAIL: lowercase twin accepted (see failed table) |
+| E5 | C8 | Add a line with a negative price (for example -5) and press Save order. | A readable red message ("Quantity must be more than 0 and costs cannot be negative.") and the order is NOT left behind. **Claude checks** there is no LOGQA row without lines (the order is deleted again after the lines fail). | PASS |
+| E6 | E5 | Look at Order history and the dashboard counts. | No half-saved order appears. Counts unchanged by the failed save. | PASS (database check: no order without lines) |
 
 ### F. Keyboard
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| F1 | A1 | Click in Order number and press Enter. | Same as pressing Save order (you get the first validation message if the form is empty). | |
-| F2 | A1 | Fill a line and press Enter while the cursor is in Quantity or Price. | The line is added (same as Add line). It does NOT save the order. | |
-| F3 | A1 | Press Tab through the page from the top. | Order number > Supplier > Site > Date > SKU > Quantity > prices > Add line > Save order, in a sensible order. A visible focus outline on every stop. | |
+| F1 | A1 | Click in Order number and press Enter. | Same as pressing Save order (you get the first validation message if the form is empty). | PASS |
+| F2 | A1 | Fill a line and press Enter while the cursor is in Quantity or Price. | The line is added (same as Add line). It does NOT save the order. | PASS |
+| F3 | A1 | Press Tab through the page from the top. | Order number > Supplier > Site > Date > SKU > Quantity > prices > Add line > Save order, in a sensible order. A visible focus outline on every stop. | PASS |
 
 ### G. Adding a new supplier or SKU on the spot
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| G1 | A3 | Choose "+ Add new supplier…". | A small form appears with "New supplier name" and an Add supplier button that is OFF until you type a name. | |
-| G2 | G1 | Type `LOGQA Supplier X` and press Add supplier. | Message "Supplier added." The form closes, the supplier is selected in the dropdown, the box is empty again. | |
-| G3 | G2 | With "+ Add new supplier…" selected (no new one added) press Save order. | Red message "Choose a supplier, or add the new one first." Nothing saved. | |
-| G4 | G2 | Add `LOGQA Supplier X` again. Then add `logqa supplier x`. | Both are refused with the red message "LOGQA Supplier X was already added." (the second one with its own typed name), and no second supplier appears in the dropdown (names are unique ignoring case). | |
-| G5 | A3 (admin login) | Choose "+ Add new SKU…". Code `LOGQA-SKU-X`, description `Test`, a unit of measure. | The Add SKU button is off until code AND description are filled. After adding: "SKU added.", it is selected. The unit-of-measure list matches the Setup page. | |
-| G6 | G5 | Repeat G5 while signed in as a PURCHASER. | Expected by the database: "You do not have permission to do that." If so, that is a FAIL on design: the page offers the option but the database refuses. Dean decides (see Known risk 1). | |
-| G7 | G5 | Add a SKU with a code that already exists (for example `QA-SKU-01`). | Red message "QA-SKU-01 was already added." Not a duplicate row. | |
-| G8 | G2 | In the new-supplier box press Enter. | Same as Add supplier (only if the button is on). | |
+| G1 | A3 | Choose "+ Add new supplier…". | A small form appears with "New supplier name" and an Add supplier button that is OFF until you type a name. | PASS |
+| G2 | G1 | Type `LOGQA Supplier X` and press Add supplier. | Message "Supplier added." The form closes, the supplier is selected in the dropdown, the box is empty again. | PASS |
+| G3 | G2 | With "+ Add new supplier…" selected (no new one added) press Save order. | Red message "Choose a supplier, or add the new one first." Nothing saved. | PASS |
+| G4 | G2 | Add `LOGQA Supplier X` again. Then add `logqa supplier x`. | Both are refused with the red message "LOGQA Supplier X was already added." (the second one with its own typed name), and no second supplier appears in the dropdown (names are unique ignoring case). | PASS |
+| G5 | A3 (admin login) | Choose "+ Add new SKU…". Code `LOGQA-SKU-X`, description `Test`, a unit of measure. | The Add SKU button is off until code AND description are filled. After adding: "SKU added.", it is selected. The unit-of-measure list matches the Setup page. | PASS |
+| G6 | G5 | Repeat G5 while signed in as a PURCHASER. | Expected by the database: "You do not have permission to do that." If so, that is a FAIL on design: the page offers the option but the database refuses. Dean decides (see Known risk 1). | FAIL: purchaser SKU option offered, refused (see failed table) |
+| G7 | G5 | Add a SKU with a code that already exists (for example `QA-SKU-01`). | Red message "QA-SKU-01 was already added." Not a duplicate row. | PASS |
+| G8 | G2 | In the new-supplier box press Enter. | Same as Add supplier (only if the button is on). | PASS |
 
 ### H. Odd input (record, then Dean decides)
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| H1 | A1 | Order number of 60 characters, then of only spaces. | Spaces only = "Enter the order number from the supplier." The 60 characters: record whether it saves and how Order history shows it (does it wrap or break the layout?). | |
-| H2 | A1 | Set the order date to a date one year in the FUTURE and save. | Record what happens. There is no written rule. If it saves, it will not count in dashboard ranges that end today. Dean decides whether to block future dates. | |
-| H3 | A1 | Clear the Order date box completely and press Save order. | A readable message, or the default date is used. Not a raw database error, not a blank page. | |
-| H4 | A1 | Type a very large quantity (1000000000) and a price of 0.001. | Record the preview and what is saved. No crash; money shown with 2 decimals. | |
+| H1 | A1 | Order number of 60 characters, then of only spaces. | Spaces only = "Enter the order number from the supplier." The 60 characters: record whether it saves and how Order history shows it (does it wrap or break the layout?). | FAIL: 54-character number wraps the row (see failed table) |
+| H2 | A1 | Set the order date to a date one year in the FUTURE and save. | Record what happens. There is no written rule. If it saves, it will not count in dashboard ranges that end today. Dean decides whether to block future dates. | FAIL: future date saved (see failed table) |
+| H3 | A1 | Clear the Order date box completely and press Save order. | A readable message, or the default date is used. Not a raw database error, not a blank page. | FAIL: raw database text shown (see failed table) |
+| H4 | A1 | Type a very large quantity (1000000000) and a price of 0.001. | Record the preview and what is saved. No crash; money shown with 2 decimals. | PASS |
 
 ### I. From the Pending tasks page
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| I1 | | **Claude creates** one pending task with reference `LOGQA-TASK-1`, a SKU and a site. On Pending tasks click its "Log order" action. | Log order opens with Order number `LOGQA-TASK-1`, the SKU and the site already chosen. | |
-| I2 | I1 | Add a line, Save order. | Order saved, and you land back on Pending tasks. The task now shows as done. **Claude checks** the task has status done and the new order id. | |
-| I3 | I2 | Open Log order from the menu again. | The form is EMPTY (the handed-over task is cleared; it must not refill itself). | |
-| I4 | I1 | Start from a task, then leave without saving (go to the dashboard) and come back to Log order from the menu. | Record whether the old task still pre-fills the form. Expected: it does not keep pre-filling after you leave. | |
+| I1 | | **Claude creates** one pending task with reference `LOGQA-TASK-1`, a SKU and a site. On Pending tasks click its "Log order" action. | Log order opens with Order number `LOGQA-TASK-1`, the SKU and the site already chosen. | PASS |
+| I2 | I1 | Add a line, Save order. | Order saved, and you land back on Pending tasks. The task now shows as done. **Claude checks** the task has status done and the new order id. | PASS |
+| I3 | I2 | Open Log order from the menu again. | The form is EMPTY (the handed-over task is cleared; it must not refill itself). | PASS |
+| I4 | I1 | Start from a task, then leave without saving (go to the dashboard) and come back to Log order from the menu. | Record whether the old task still pre-fills the form. Expected: it does not keep pre-filling after you leave. | FAIL: old task pre-fills after leaving or signing out (see failed table) |
 
 ### J. Who can use it
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| J1 | | Signed out, open log.html directly. | The sign-in page, not the form. | |
-| J2 | | Sign in as a purchaser and log an order (as D2). | Works (purchasers manage orders, lines and suppliers). | |
-| J3 | | Sign in as site staff and open log.html directly. | You are sent to the Sites page. The menu shows only Sites. | |
-| J4 | | Sign in as a purchaser. Look at the menu. | Log order is there; People is not. | |
+| J1 | | Signed out, open log.html directly. | The sign-in page, not the form. | PASS |
+| J2 | | Sign in as a purchaser and log an order (as D2). | Works (purchasers manage orders, lines and suppliers). | PASS |
+| J3 | | Sign in as site staff and open log.html directly. | You are sent to the Sites page. The menu shows only Sites. | PASS (no sites assigned to the test account) |
+| J4 | | Sign in as a purchaser. Look at the menu. | Log order is there; People is not. | PASS |
 
 ### K. Timezone and dates
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| K1 | A2 | Compare the default Order date with today's date in Dallas. | Same date. At 8 PM Central it must not say tomorrow. | |
-| K2 | K1 | On the People page change the Business timezone to Pacific, reload Log order. Change it back after. | The default date follows the saved setting (at 8 PM Central it is still the same day in Pacific). Put it back to Central. | |
+| K1 | A2 | Compare the default Order date with today's date in Dallas. | Same date. At 8 PM Central it must not say tomorrow. | PASS |
+| K2 | K1 | On the People page change the Business timezone to Pacific, reload Log order. Change it back after. | The default date follows the saved setting (at 8 PM Central it is still the same day in Pacific). Put it back to Central. | PASS (same date at 9 PM; midnight to 2 AM check still to do) |
 
 ### L. Does an order feed the alerts?
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| L1 | D2 | **Claude picks** a supplier + SKU pair that has a baseline in `sku_baseline_overrides` (for example baseline 10 days, grace 2) and tells Dean which to choose. Log `LOGQA-OLD`, order date 20 days ago, one line for that pair. Open the dashboard. | LOGQA-OLD appears in Lead-time alerts as "In transit overdue" with Days 20 and Days over 10 (20 minus the baseline of 10). **Delete the order right after (cleanup SQL below) so the 8 AM Slack job does not post it.** | |
-| L2 | D2 | Log an order dated TODAY for the same pair. | No alert for it (it is not late). | |
-| L3 | L1 | Delete LOGQA-OLD (Claude runs cleanup for it). Reload the dashboard. | The alert is gone. | |
+| L1 | D2 | **Claude picks** a supplier + SKU pair that has a baseline in `sku_baseline_overrides` (for example baseline 10 days, grace 2) and tells Dean which to choose. Log `LOGQA-OLD`, order date 20 days ago, one line for that pair. Open the dashboard. | LOGQA-OLD appears in Lead-time alerts as "In transit overdue" with Days 20 and Days over 10 (20 minus the baseline of 10). **Delete the order right after (cleanup SQL below) so the 8 AM Slack job does not post it.** | PASS |
+| L2 | D2 | Log an order dated TODAY for the same pair. | No alert for it (it is not late). | PASS |
+| L3 | L1 | Delete LOGQA-OLD (Claude runs cleanup for it). Reload the dashboard. | The alert is gone. | PASS |
 
 ### M. Phone and look (DESIGN.md)
 | ID | Needs | Steps | Expected | Result |
 |---|---|---|---|---|
-| M1 | | Open Log order on a phone. | No sideways scroll on the page itself. Fields stack in one column; buttons are easy to tap (about 44px). | |
-| M2 | M1 | Tap Quantity and the price boxes. | A number keyboard opens. Typing a decimal point works. | |
-| M3 | M1 | Add 5 lines on the phone. | The lines table scrolls sideways inside its card. The pencil and trash buttons stay tappable. | |
-| M4 | M1 | Open the remove-line popup on the phone. | The popup fits the screen, both buttons readable and tappable, no text cut off. | |
-| M5 | M1 | Look for red or green meaning with no words. | Every message has words. Nothing depends on colour alone. | |
-| M6 | | Look for a browser pop-up (the grey system alert) anywhere on this page. | None. Confirmations use the on-screen popup. | |
+| M1 | | Open Log order on a phone. | No sideways scroll on the page itself. Fields stack in one column; buttons are easy to tap (about 44px). | SKIP (phone) |
+| M2 | M1 | Tap Quantity and the price boxes. | A number keyboard opens. Typing a decimal point works. | SKIP (phone) |
+| M3 | M1 | Add 5 lines on the phone. | The lines table scrolls sideways inside its card. The pencil and trash buttons stay tappable. | SKIP (phone) |
+| M4 | M1 | Open the remove-line popup on the phone. | The popup fits the screen, both buttons readable and tappable, no text cut off. | SKIP (phone) |
+| M5 | M1 | Look for red or green meaning with no words. | Every message has words. Nothing depends on colour alone. | PASS |
+| M6 | | Look for a browser pop-up (the grey system alert) anywhere on this page. | None. Confirmations use the on-screen popup. | PASS |
 
 ## Failed tests (fill in during the run; fixed at the end)
 | ID | What Dean saw | Cause | Fix | Re-test |
 |---|---|---|---|---|
-| | | | | |
+| B4 | Preview $10.00 (3.335 x 3); database will store $10.01 | Browser decimal maths vs exact numeric in database | Compute the preview the same way the database rounds | Pending |
+| E4 | `logqa-001` saved next to `LOGQA-001` for the same supplier | Order numbers compared as exact text | Migration 015 and capitals on save (this PR, D57) | Pending: re-run after merge |
+| G6 | Purchaser sees "+ Add new SKU…" and is refused | Database lets only admins add SKUs; the page offers it to everyone | Hide the option for purchasers (page only) | Pending |
+| H1 | 54-character order number wraps and makes its row taller | Table cells wrap; no cut-off | Single-line cut-off, full number on hover and when opened; cap order numbers at 8 characters | Pending |
+| H2 | Order dated 15 Dec 2027 saved | Calendar has no upper limit | Cap calendar at today, grey out future dates | Pending |
+| H3 | Empty order date shows the raw database text "invalid input syntax for type date" | No check on the page | Always default to today; readable message if bypassed | Pending |
+| I4 | Old task pre-fills the form after leaving, going back, or signing out and in | Task kept in session storage until an order is saved | Clear it on sign-out and on any entry not from Pending tasks | Pending |
 
 ## Round 1 result
 Fill in when the run ends: total tests, passed, failed, blocked, skipped.
+
+Round 1 (Dec 15 2026): 63 tests. Passed 52, failed 7, blocked 0, skipped 4 (M1 to M4, phone, skipped by Dean). Dashboard QA data and LOGQA test rows were cleaned up after the run; LOGQA-004 was kept for the 8 AM Slack check on Dec 16.
 Suggested fix order once the failures are known: anything that loses or corrupts data first (E5 rollback, D5 double save), then wrong money (B4), then permissions (G6), then wording and layout.
 
 ## Cleanup (Claude runs it ONLY after the run, or right away for L1; ask Dean first)
