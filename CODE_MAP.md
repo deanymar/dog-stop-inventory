@@ -36,6 +36,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | What day "today" is (business timezone), date maths, usage-by-day bounds | `app.js`: `BIZ_TZ`, `today()`, `dayIn()`, `addDays()`, `dayDiff()`, `startOfDay()`, `endOfDay()`, `bizTz()` (read in `loadData()`); database setting `app_settings.business_timezone` (migration 011) |
 | Admin Business timezone picker (People page, Business settings card) | `app.js`: `bizTzSave()`, `TZ_CHOICES`, `tzOptions()`, `tzName()`; card markup in `people.html` `peoplePage()`; database `set_business_timezone()` and `get_business_timezone()` |
 | Dashboard filter bar: SKU, quick 30 / 60 / 90 day buttons, From and To dates with limits | `index.html`: `dash()` (buttons `.rb`, boxes `#ff` `#ft`, Apply `#go`); `.rng` in `style.css` |
+| Admin Claude API page: AI switch, budget, daily limit, models, retry rule, month spend | `claude-api.html` (`loadAi()`, `claudePage()`, `setSwitch()`, `saveSettings()`); admin-only gate in `app.js` `start()`; menu link in `NAV`. Reads `app_settings`, `receipts` (held count), `receipt_reads` (spend). Calls no AI |
 | Signed-in check, role gate, loading dropdown lists | `app.js`: `start()`, `loadData()`, `login()` |
 | Idle sign-out | `app.js`: `lastActive`, `idleExpired()`, the 30-second `setInterval`; limit in `config.js` `IDLE_MINUTES` |
 | People page helpers (relative dates, tenure, initials) | `app.js`: `ago()`, `tenure()`, `ini()` |
@@ -78,6 +79,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `scan.html` | lists from app.js | `suppliers`, `skus`, `orders`, `order_lines`, `inventory_records`, `ai_usage_log` (counts) |
 | `history.html` | `orders` (+ `order_lines`), `inventory_records`; export builds a file in the browser | `order_lines` (edit); deletes order, its lines and deliveries |
 | `tasks.html` | `pending_tasks` | `pending_tasks` (add, delete) |
+| `claude-api.html` | `app_settings`, `receipts` (count), `receipt_reads` (cost sum) | `app_settings` (admin only, RLS) |
 | `sites.html` | `sites` | `sites` (add, delete) |
 | `setup.html` | lists | `suppliers`, `skus` (add, delete) |
 | `site.html` | `orders` (+ `order_lines`), `inventory_records`, `usage_events` | `usage_events` (add, delete), `inventory_records` (add, edit, delete) |
