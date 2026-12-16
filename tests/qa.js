@@ -472,5 +472,9 @@ await T('order number case rule',async()=>{const l=fs.readFileSync(root+'log.htm
 await T('task hand-off is cleared on open',async()=>{const l=fs.readFileSync(root+'log.html','utf8');
  ok('log.html removes the handed-over task from sessionStorage as soon as it reads it',/sessionStorage\.removeItem\("task"\);const t=S\.task/.test(l));
  ok('the stored task is read only in logPage, once per load',(l.match(/getItem\("task"\)/g)||[]).length===1)});
+await T('log preview rounds like the database',async()=>{const w=await page('log.html');w.set(w.q('#q'),'3');w.set(w.q('#p'),'3.335');
+ ok('3.335 x 3 shows $10.01 in the line total, as the database stores it',w.q('#lt').textContent==='$10.01',w.q('#lt').textContent);
+ ok('landed cost 3.335 shows $3.34 (half up)',w.q('#lc').textContent==='$3.34',w.q('#lc').textContent);
+ w.set(w.q('#p'),'');w.set(w.q('#q'),'');ok('blank boxes show $0.00, no NaN',w.q('#lt').textContent==='$0.00'&&!/NaN/.test(w.q('#lc').textContent),w.q('#lt').textContent)});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
