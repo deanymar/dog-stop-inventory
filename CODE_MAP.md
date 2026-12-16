@@ -49,6 +49,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Send to Slack buttons | `index.html`: `slack()`; Edge Function `send-alerts` |
 | AI usage counting | `app.js`: `logUse()`; called by `scan.html`; shown by `index.html` `usageCard()` |
 | Order number capitals and spaces (saved in capitals, unique per supplier) | `log.html`: the save handler (`.toUpperCase()`); database index `orders_number_upper_supplier_uq` (migration 015) |
+| Line checks on Add line (negative costs refused; confirmation for big or cheap lines) | `log.html` `#al` handler (async); D64 |
 | Task supplier and order date (optional fields on Add task; pre-fill on Log order) | `tasks.html` Add task (`tsu`, `tod`) and insert; `log.html` `logPage()` task block; database columns from migration 016; D63 |
 | Order number on one line in Order history (8 characters, full number on hover and in the opened row) | `history.html` `oneLine()` and the order row; `.onum` in `style.css`; D62 |
 | Order date rules (today default, no future dates) | `log.html` order date input (`max`) and the save handler (`const od`); D61 |
