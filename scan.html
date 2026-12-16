@@ -1,11 +1,14 @@
 <!doctype html>
 <!--
-  FILE: scan.html = SCAN RECEIPT (copy and paste route, no API).
-  You chose option 2 on Nov 20: the free Claude plan has no API, so the page gives you a prompt to paste into claude.ai
-  with your receipt, then you paste the JSON reply back here and review it before saving.
-  Writes: suppliers, skus, orders, order_lines, inventory_records (when marked received).
-  Part of the Order Tracker. Loads: supabase-js (CDN), config.js, app.js, then the script below.
-  Dates are approximate: P1 planning ~Nov 16-17 2026, P2 first app ~Nov 17, P3 fixes from QA testing ~Nov 17-19, P4 page split, popups, receipt page ~Nov 19-20. See README 'How dates are given'.
+  WHAT: scan.html = SCAN RECEIPT. Photo button (camera on a phone) or file upload. The copy-and-paste route is gone.
+  WHY:  Dean (Dec 16 2026) asked for a photo button or a file upload instead of copy and paste. The file is saved at once to the
+        private 'receipts' bucket and waits ("held") until its order details are entered. The AI reader (Phase 3) will read held
+        receipts later, with no change to this page.
+  SOURCE: docs/receipt-ai/PLAN.md sections 4, 7, 8 and 9 (Phase 2). Decision B (leftover cents go to the largest line) and decision C
+        (no silent default supplier) approved by Dean Dec 16 2026. Tables from migrations 017 and 018 [P7, Dec 2026].
+  Writes: receipts, storage bucket 'receipts', suppliers, skus, orders, order_lines, inventory_records (when received),
+        item_aliases. Staff who upload but cannot approve see only their own waiting receipts.
+  Loads: supabase-js (CDN), config.js, app.js, then the script below.
   Read README.md first and CODE_MAP.md to find any function.
 -->
 <html lang="en">
@@ -22,89 +25,124 @@
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script>
-/*
- * The exact JSON shape Claude is asked to return. If you change it, change review() too.
- */
-const SCHEMA='{"supplier":"","order_number":"","order_date":"YYYY-MM-DD","items":[{"description":"","code":"","quantity":1,"unit_price":0}],"shipping":0,"tax":0,"other_fees":0}';
-/*
- * The prompt text. Two flavours: store receipt photo vs online order. Rules inside it prevent common mistakes:
- * price of ONE unit before tax, totals for shipping/tax/fees, empty text when unknown, ignore card numbers.
- * SOURCE: wording written for this project; no template was copied.
- */
-const rpt=t=>(t==="store"?"The attached image is a photo of a paper receipt from a store.":"The attached file or pasted text is an online order confirmation or receipt (for example from Amazon).")+" Read it and reply with ONLY one JSON object in exactly this shape, with no other text:\n"+SCHEMA+"\nRules: supplier is the store or website name. order_number is the order or receipt number, or empty if there is none. order_date is YYYY-MM-DD. List every purchased item in items. code is the item number, SKU or ASIN shown for that item, or empty. quantity is the number of units. unit_price is the price of ONE unit before tax, as a plain number. shipping, tax and other_fees are totals for the whole order; other_fees is negative for discounts. If something is not visible, use empty text or 0. Do not guess prices. Ignore card numbers and personal details.";
+const BUCKET="receipts", MAX_BYTES=10*1024*1024;
+/* Allowed uploads. input_type matches the check constraint in migration 017. */
+const FILE_TYPES={"image/jpeg":{ext:"jpg",input:"jpg"},"image/png":{ext:"png",input:"png"},"application/pdf":{ext:"pdf",input:"pdf"}};
+const CAN_REVIEW=()=>role==="admin"||role==="purchaser";
+const HINTS={learned:"Matched from your past choices",code:"Matched by item code",guess:"Best guess from the words. Check it",new:"Not found"};
 
-/*
- * Steps 1-3 (choose type, copy prompt, paste reply). The reply is parsed from the first { to the last },
- * so extra words around the JSON do not matter. Clipboard uses navigator.clipboard (MDN); if blocked, the text is selected.
- */
+/* Fingerprint (SHA-256) of the file, so the same file is never saved twice. SubtleCrypto needs https, which GitHub Pages gives us. */
+async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,"0")).join("")}
+
 function scanPage(){
-  $("#app").innerHTML=I("Turn a receipt into an order. Copy the prompt, give it to Claude with your receipt, paste Claude's reply here, check the details, then save.")+`<div class="card"><h2>1. What kind of receipt is it?</h2><div class="bar" style="margin:0"><label class="rd"><input type="radio" name="kind" value="online" checked> Online order (Amazon, etc.)</label><label class="rd"><input type="radio" name="kind" value="store"> Paper receipt from a store</label></div></div>
-  <div class="card"><h2>2. Copy this prompt into Claude</h2><p class="m">Open claude.ai, attach your screenshot, photo or PDF (or paste the email text), and paste this prompt. Then copy Claude's reply.</p><textarea id="pr" readonly rows="5"></textarea><p><button id="cp">Copy prompt</button></p></div>
-  <div class="card"><h2>3. Paste Claude's reply</h2><textarea id="rp" rows="6" placeholder="Paste the reply here"></textarea><p><button class="pri" id="rb2" disabled>Read receipt</button></p></div><div id="rv"></div>`;
-  const kind=()=>document.querySelector('input[name="kind"]:checked').value;
-  const setp=()=>{$("#pr").value=rpt(kind())};
-  document.querySelectorAll('input[name="kind"]').forEach(r=>r.onchange=setp);setp();
-  $("#cp").onclick=async()=>{try{await navigator.clipboard.writeText($("#pr").value);msg("Prompt copied.")}catch(e){$("#pr").select();msg("Select the text and copy it.",1)};logUse("prompt_copied",{receipt_type:kind()})};
-  $("#rp").oninput=()=>{$("#rb2").disabled=!$("#rp").value.trim()};
-  $("#rb2").onclick=()=>{const t=$("#rp").value,a=t.indexOf("{"),b=t.lastIndexOf("}");let d;
-    try{d=JSON.parse(t.slice(a,b+1))}catch(e){return msg("I could not read that. Paste Claude's whole reply, including the curly brackets.",1)}
-    review(d,kind())};
+  $("#app").innerHTML=I("Photograph a receipt, or upload a file. It is saved straight away and waits until its order details are entered.")+
+  `<div class="card"><h2>Add a receipt</h2><p class="m">On a phone this opens the camera. On a computer it opens a file picker. JPG, PNG or PDF, up to 10 MB.</p>
+   <p><button class="pri" id="pick">Take a photo or choose a file</button><input type="file" id="rf" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden></p>
+   <p class="m" id="up" role="status"></p></div>
+   <div class="card"><h2>Waiting for details</h2><div id="held"><p class="m">Loading...</p></div></div><div id="rv"></div>`;
+  $("#pick").onclick=()=>$("#rf").click();
+  $("#rf").onchange=onFile;
+  heldList();
+}
+
+/* UPLOAD: check type and size, skip if already saved, store the file, then create the receipts row as pending and held. */
+async function onFile(){
+  const f=$("#rf").files[0];$("#rf").value="";if(!f)return;
+  const t=FILE_TYPES[f.type];
+  if(!t)return msg("That file type is not allowed. Use a JPG, PNG or PDF.",1);
+  if(f.size>MAX_BYTES)return msg("That file is over 10 MB. Try a smaller photo or a PDF.",1);
+  $("#pick").disabled=true;$("#up").textContent="Saving the receipt...";
+  try{
+    const hash=await sha256(f);
+    const {data:same}=await sb.from("receipts").select("receipt_id").eq("file_hash",hash).maybeSingle();
+    if(same){$("#up").textContent="";msg("This receipt was already saved.",1);return heldList()}
+    const now=new Date(),path=now.getFullYear()+"/"+String(now.getMonth()+1).padStart(2,"0")+"/"+hash+"."+t.ext;
+    const up=await sb.storage.from(BUCKET).upload(path,f,{contentType:f.type});
+    if(up.error){console.error(up.error);$("#up").textContent="";return msg("The receipt could not be saved. Check your connection and try again.",1)}
+    const ins=await sb.from("receipts").insert({file_hash:hash,storage_path_original:path,mime_type:f.type,input_type:t.input,source:"upload",status:"pending",read_state:"held"});
+    if(ins.error){console.error(ins.error);await sb.storage.from(BUCKET).remove([path]);$("#up").textContent="";return msg("The receipt could not be saved. Try again.",1)}
+    $("#up").textContent="";msg("Receipt saved. It is waiting for its order details.");heldList();
+  }catch(e){console.error(e);$("#up").textContent="";msg("The receipt could not be saved. Try again.",1)}
+  finally{$("#pick").disabled=false}
+}
+
+/* The waiting list. Staff see their own uploads; admin and purchaser can open one to enter its details. */
+async function heldList(){
+  const {data,error}=await sb.from("receipts").select("receipt_id,created_at,input_type").eq("status","pending").order("created_at",{ascending:false});
+  if(error){$("#held").innerHTML='<p class="m">The list could not be loaded.</p>';return}
+  const rows=data||[];
+  $("#held").innerHTML=rows.length?rows.map(r=>`<p class="bar" style="margin:0 0 8px;justify-content:space-between;flex-wrap:wrap"><span>${H(new Date(r.created_at).toLocaleString())} · ${H(r.input_type)} · Waiting</span>${CAN_REVIEW()?`<button data-r="${H(r.receipt_id)}">Enter details</button>`:""}</p>`).join(""):'<p class="m">No receipts waiting.</p>';
+  document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>openReceipt(b.dataset.r));
+}
+
+/* Show the saved file (short-lived link) and the details form. */
+async function openReceipt(id){
+  if(!CAN_REVIEW())return;
+  const {data:r,error}=await sb.from("receipts").select("receipt_id,storage_path_original,input_type,status").eq("receipt_id",id).maybeSingle();
+  if(error||!r||r.status!=="pending")return msg("That receipt is not waiting any more.",1);
+  const link=await sb.storage.from(BUCKET).createSignedUrl(r.storage_path_original,600);
+  const url=link.data&&link.data.signedUrl;
+  $("#rv").innerHTML=`<div class="card"><h2>The receipt</h2>${url?(r.input_type==="pdf"?`<p><a href="${H(url)}" target="_blank" rel="noopener">Open the PDF in a new tab</a></p>`:`<img src="${H(url)}" alt="The receipt" style="max-width:100%;height:auto;border-radius:8px">`):'<p class="m">The file could not be shown.</p>'}</div>`;
+  await review(r.receipt_id);
 }
 
 /*
- * Step 4: the REVIEW screen. Nothing is saved until you click Save. Matching rules:
- * SKU: exact code match, else at least half the words of the description in common (best()).
- * Supplier: exact name, else one contains the other, else "+ New supplier" (PetSmart case you described).
- * Received question: store receipt defaults Yes (arrival = order date), online defaults Not yet.
+ * REVIEW: enter the order from the receipt. Nothing is saved until Save order.
+ * Matching (in order): learned alias for this supplier > item code equals a SKU code > word-overlap guess > new SKU.
+ * Suggestions only: the page never picks a supplier, and a guess is shown with its SKU code to check.
  */
-/*
- * LEARNING LOOP [P5, ~Nov 21 2026]. You asked: after a receipt is read and you correct it, can the system get better?
- * HONEST SCOPE: the Claude model itself does not learn from your corrections, and this page cannot change how well receipts are READ.
- * What CAN improve, and is built here, is how well the app MATCHES what was read to YOUR suppliers and SKUs:
- *   1) item_aliases: every time you save, "what the receipt called the item" -> the SKU you chose is remembered per supplier.
- *      Next receipt from that supplier, the same wording preselects that SKU (hint says "Matched from your past choices").
- *   2) supplier_aliases: "PETSMART #1234 Plano" -> your supplier "PetSmart" is remembered the same way.
- *   3) receipt_scans: every review is logged with what Claude read (original), each correction (edits), how many items were
- *      matched and how many of those you left alone. The dashboard shows corrections per receipt and % matched correctly,
- *      so you can SEE whether it is getting better, and the edits are the evidence for improving the prompt later by hand.
- * Order of preference when matching an item: learned alias (this supplier) > item code equals a SKU code > word-overlap guess > new SKU.
- * Everything is advisory: you always review before saving. Learning writes are silent and never block saving an order.
- */
-async function review(d,kind){
+async function review(rid){
   const nm=s=>String(s==null?"":s).trim(),lc=s=>nm(s).toLowerCase();
-  const nk=s=>lc(s).replace(/[^a-z0-9]+/g," ").trim();   /* normalised key: lower case, punctuation removed, so "Beef Treats, 12oz" == "beef treats 12oz" */
-  const ial=await sb.from("item_aliases").select("supplier_id,alias,sku_id"),sal=await sb.from("supplier_aliases").select("alias,supplier_id");
-  const IA=ial.error?[]:(ial.data||[]),SA=sal.error?[]:(sal.data||[]);   /* tables missing = no memory yet, not an error */
-  const slug=s=>nm(s).toUpperCase().replace(/[^A-Z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,24);
+  const nk=s=>lc(s).replace(/[^a-z0-9]+/g," ").trim();
+  const ial=await sb.from("item_aliases").select("supplier_id,alias,sku_id");
+  const IA=ial.error?[]:(ial.data||[]);
   const words=s=>new Set(lc(s).split(/[^a-z0-9]+/).filter(w=>w.length>2));
   const score=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return 0;let n=0;x.forEach(w=>{if(y.has(w))n++});return n/Math.max(x.size,y.size)};
-  const items=(d.items||[]).map(x=>({desc:nm(x.description),code:nm(x.code),q:+x.quantity||1,p:+x.unit_price||0})).filter(x=>x.desc||x.code);
-  if(!items.length)return msg("No items found in that reply.",1);
-  // Word-overlap score, words of 3+ letters. Deliberately simple and always editable; wrong guesses are cheap to fix on screen.
-  const best=it=>{let b=null,bs=0;S.skus.forEach(k=>{const s=it.code&&lc(k.sku_code)===lc(it.code)?1:score(it.desc,k.description);if(s>bs){bs=s;b=k}});return bs>=.5?b:null};
-  const sn=lc(d.supplier),sa0=SA.find(a=>a.alias===nk(d.supplier)),sm=(sa0&&S.sup.find(s=>s.supplier_id==sa0.supplier_id))||S.sup.find(s=>lc(s.name)===sn)||S.sup.find(s=>sn&&(lc(s.name).includes(sn)||sn.includes(lc(s.name))));
-  const od=/^\d{4}-\d{2}-\d{2}$/.test(nm(d.order_date))?nm(d.order_date):today(),store=kind==="store";
-  /* pick(): the best SKU guess for one receipt line and HOW it was found (shown to you as a hint; amber means check it) */
-  const pick=(it,sid)=>{const keys=[it.code&&nk(it.code),nk(it.desc)].filter(Boolean);
-    const L1=IA.find(a=>sid&&a.supplier_id==sid&&keys.indexOf(a.alias)>=0);
-    if(L1){const k=S.skus.find(s=>s.sku_id==L1.sku_id);if(k)return{k:k,how:"learned"}}
-    const c=it.code&&S.skus.find(s=>lc(s.sku_code)===lc(it.code));if(c)return{k:c,how:"code"};
-    const g=best(it);return g?{k:g,how:"guess"}:{k:null,how:"new"}};
-  const P=items.map(it=>pick(it,sm?sm.supplier_id:null));
-  const HINT={learned:"Matched from your past choices",code:"Matched by item code",guess:"Best guess from the words. Please check it",new:"Not found. A new SKU will be created"};
-  $("#rv").innerHTML=`<div class="card"><h2>4. Check the details</h2><div class="g" data-enter="#sv2"><label>Supplier<select id="sup">${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label><label id="snl" style="display:none">New supplier name<input id="sn" value="${H(nm(d.supplier))}"></label><label>Order number (from supplier)<input id="on2" value="${H(nm(d.order_number))}"></label><label>Order date<input type="date" id="od2" value="${od}"></label><label>Destination site<select id="si2">${opt(S.sites,"site_id","name")}</select></label></div></div>
-  ${items.map((it,i)=>`<div class="card li"><p class="m" style="margin:0 0 8px${P[i].how==="guess"||P[i].how==="new"?";color:var(--w)":""}">${HINT[P[i].how]}</p><div class="g"><label>On the receipt<input class="r-d" value="${H(it.desc)}"></label><label>SKU<select class="r-s">${opt(S.skus,"sku_id",k=>k.sku_code+" "+k.description)}${role==="admin"?'<option value="__new">+ New SKU</option>':""}</select></label><label>Quantity<input type="number" step="any" min="0" class="r-q" value="${it.q}"></label><label>Unit price<input type="number" step="any" min="0" class="r-p" value="${it.p}"></label></div><div class="g r-n" style="margin-top:8px"><label>New SKU code<input class="r-c" value="${H(it.code||slug(it.desc))}"></label><label>New SKU description<input class="r-x" value="${H(it.desc.slice(0,80))}"></label></div></div>`).join("")}
-  <div class="card"><h2>Costs for the whole order</h2><div class="g" data-enter="#sv2"><label>Shipping<input type="number" step="any" id="shp" value="${+d.shipping||0}"></label><label>Tax<input type="number" step="any" id="tax" value="${+d.tax||0}"></label><label>Other fees (discounts as negative)<input type="number" step="any" id="fee" value="${+d.other_fees||0}"></label></div><p class="m">These are spread across the lines in proportion to their value.</p></div>
-  <div class="card"><h2>Has it been received?</h2><div class="bar" style="margin:0"><label class="rd"><input type="radio" name="rc" value="yes" ${store?"checked":""}> Yes, received</label><label class="rd"><input type="radio" name="rc" value="no" ${store?"":"checked"}> Not yet</label><label>Arrival date<input type="date" id="ard" value="${od}"></label></div></div>
-  <button class="pri" id="sv2">Save order</button>`;
-  $("#sup").value=sm?sm.supplier_id:"__new";
-  const sw=()=>{$("#snl").style.display=$("#sup").value==="__new"?"flex":"none"};$("#sup").onchange=sw;sw();
-  document.querySelectorAll(".li").forEach((c,i)=>{const s=c.querySelector(".r-s"),n=c.querySelector(".r-n"),m=P[i].k;s.value=m?m.sku_id:"__new";const f=()=>{n.style.display=s.value==="__new"?"grid":"none"};s.onchange=f;f()});
+  const bestSku=(desc,code)=>{let b=null,bs=0;S.skus.forEach(k=>{const s=code&&lc(k.sku_code)===lc(code)?1:score(desc,k.description);if(s>bs){bs=s;b=k}});return bs>=.5?b:null};
+  const pick=(desc,code,sid)=>{const keys=[code&&nk(code),nk(desc)].filter(Boolean);
+    const L=IA.find(a=>sid&&a.supplier_id==sid&&keys.indexOf(a.alias)>=0);
+    if(L){const k=S.skus.find(s=>s.sku_id==L.sku_id);if(k)return{k:k,how:"learned"}}
+    const c=code&&S.skus.find(s=>lc(s.sku_code)===lc(code));if(c)return{k:c,how:"code"};
+    const g=bestSku(desc,code);return g?{k:g,how:"guess"}:{k:null,how:"new"}};
+  const lineHTML=()=>`<div class="card li" style="margin:0 0 12px"><p class="m hint" style="margin:0 0 8px"></p><div class="g">
+     <label>On the receipt<input class="r-d"></label>
+     <label>Item code (optional)<input class="r-code"></label>
+     <label>SKU<select class="r-s"><option value="">Choose a SKU</option>${opt(S.skus,"sku_id",k=>k.sku_code+" "+k.description)}${role==="admin"?'<option value="__new">+ New SKU</option>':""}</select></label>
+     <label>Quantity<input type="number" step="any" min="0" class="r-q" value="1"></label>
+     <label>Unit price<input type="number" step="any" min="0" class="r-p"></label></div>
+     <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label></div></div>`;
+  $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Order details</h2><div class="g">
+    <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
+    <label id="snl" style="display:none">New supplier name<input id="sn"></label>
+    <label>Order number (from supplier)<input id="on2"></label>
+    <label>Order date<input type="date" id="od2" value="${today()}"></label>
+    <label>Destination site<select id="si2">${opt(S.sites,"site_id","name")}</select></label></div></div>
+  <div class="card"><h2>Items</h2><div id="lines"></div><p><button id="addl">+ Add a line</button></p></div>
+  <div class="card"><h2>Costs for the whole order</h2><div class="g" data-enter="#sv2"><label>Shipping<input type="number" step="any" id="shp" value="0"></label><label>Tax<input type="number" step="any" id="tax" value="0"></label><label>Other fees (discounts as negative)<input type="number" step="any" id="fee" value="0"></label></div><p class="m">Split across the lines by value. Any leftover cent goes to the largest line, so the total matches the receipt.</p></div>
+  <div class="card"><h2>Has it been received?</h2><div class="bar" style="margin:0"><label class="rd"><input type="radio" name="rc" value="yes"> Yes, received</label><label class="rd"><input type="radio" name="rc" value="no" checked> Not yet</label><label>Arrival date<input type="date" id="ard" value="${today()}"></label></div></div>
+  <button class="pri" id="sv2">Save order</button>`);
+
+  const linesEl=$("#lines");
+  const wireLine=c=>{const d=c.querySelector(".r-d"),code=c.querySelector(".r-code"),s=c.querySelector(".r-s"),n=c.querySelector(".r-n"),hint=c.querySelector(".hint");
+    const showNew=()=>{n.style.display=s.value==="__new"?"grid":"none"};
+    const apply=()=>{if(s.dataset.touched)return;const desc=d.value.trim(),cd=code.value.trim();if(!desc&&!cd){hint.textContent="";return}
+      const sid=$("#sup").value;const m=pick(desc,cd,sid&&sid!=="__new"?sid:null);
+      s.value=m.k?String(m.k.sku_id):(role==="admin"?"__new":"");
+      hint.textContent=m.how==="guess"?HINTS.guess+": "+m.k.sku_code:m.how==="new"?(role==="admin"?HINTS.new+". A new SKU will be created unless you pick one":HINTS.new+". Pick a SKU"):HINTS[m.how];
+      hint.style.color=(m.how==="guess"||m.how==="new")?"var(--w)":"";showNew()};
+    c._apply=apply;d.onchange=apply;code.onchange=apply;
+    s.onchange=()=>{s.dataset.touched="1";hint.textContent="";showNew()};
+    showNew()};
+  const addLine=()=>{linesEl.insertAdjacentHTML("beforeend",lineHTML());wireLine(linesEl.lastElementChild)};
+  addLine();
+  $("#addl").onclick=addLine;
+  const sw=()=>{$("#snl").style.display=$("#sup").value==="__new"?"flex":"none"};
+  $("#sup").onchange=()=>{sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};sw();
   $("#rv").scrollIntoView({behavior:"smooth"});
-  // SAVE: create supplier if new -> create new SKUs -> merge lines with the same SKU -> spread shipping/tax/fees
-  // across lines by value (tax goes to unit_duty, shipping to unit_freight, fees to unit_other) -> insert order ->
-  // insert lines (delete the order if that fails) -> insert deliveries when received.
-  // A negative fee (discount) is subtracted from the unit price because costs cannot be negative.
+
+  /* SAVE: create supplier and new SKUs -> merge lines with the same SKU -> split order costs to the cent (leftover cent to the largest line)
+     -> insert order (linked to the receipt) -> insert lines (delete the order if that fails) -> insert deliveries when received
+     -> mark the receipt approved -> remember item wording for this supplier. A negative fee is taken off the unit price. */
   $("#sv2").onclick=async()=>{
     const bt=$("#sv2");bt.disabled=true;const fail=m=>{if(m)msg(m,1);bt.disabled=false};
     const date=$("#od2").value;if(!date)return fail("Enter the order date.");
@@ -112,55 +150,55 @@ async function review(d,kind){
     const rcv=document.querySelector('input[name="rc"]:checked').value==="yes",ard=$("#ard").value;
     if(rcv&&(!ard||ard<date))return fail("The arrival date cannot be earlier than the order date.");
     let sid=$("#sup").value,sname="";
+    if(!sid)return fail("Choose the supplier. It is not picked for you.");
     if(sid==="__new"){sname=$("#sn").value.trim();if(!sname)return fail("Enter the supplier name.");
       const r=await Q(sb.from("suppliers").insert({name:sname}).select().single(),{dup:sname+" already exists. Choose it from the list."});if(!r)return fail();sid=r.supplier_id;S.sup.push(r)}
     else sname=(S.sup.find(x=>x.supplier_id==sid)||{}).name||"";
-    const L=[],made={},FIN=[];   /* FIN = your final choice per receipt line, in order, for the learning step */
+    const L=[],made={},FIN=[];
     for(const c of document.querySelectorAll(".li")){
-      const q=+c.querySelector(".r-q").value,p=+c.querySelector(".r-p").value,v=c.querySelector(".r-s").value;
-      if(!(q>0)||c.querySelector(".r-p").value==="")return fail("Every line needs a quantity and a unit price.");
+      const desc=c.querySelector(".r-d").value.trim(),code=c.querySelector(".r-code").value.trim(),q=+c.querySelector(".r-q").value,p=c.querySelector(".r-p").value,v=c.querySelector(".r-s").value;
+      if(!desc&&!code&&!v&&p==="")continue;   /* an empty line left on the page is ignored */
+      if(!(q>0)||p==="")return fail("Every line needs a quantity and a unit price.");
+      if(!v)return fail("Choose a SKU for every line.");
       let id;
-      if(v==="__new"){const code=c.querySelector(".r-c").value.trim(),desc=c.querySelector(".r-x").value.trim();
-        if(!code||!desc)return fail("Every new SKU needs a code and a description.");
-        if(made[code.toLowerCase()])id=made[code.toLowerCase()];
-        else{const r=await Q(sb.from("skus").insert({sku_code:code,description:desc,unit_of_measure:"each"}).select().single(),{dup:code+" already exists. Choose it from the SKU list instead."});if(!r)return fail();S.skus.push(r);id=made[code.toLowerCase()]=r.sku_id}
-      }else id=+v;FIN.push({sku_id:id,q:q,p:p});
+      if(v==="__new"){const nc=c.querySelector(".r-c").value.trim(),nd=c.querySelector(".r-x").value.trim();
+        if(!nc||!nd)return fail("Every new SKU needs a code and a description.");
+        if(made[nc.toLowerCase()])id=made[nc.toLowerCase()];
+        else{const r=await Q(sb.from("skus").insert({sku_code:nc,description:nd,unit_of_measure:"each"}).select().single(),{dup:nc+" already exists. Choose it from the SKU list instead."});if(!r)return fail();S.skus.push(r);id=made[nc.toLowerCase()]=r.sku_id}
+      }else id=+v;
+      FIN.push({sku_id:id,desc:desc,code:code});
       const e=L.find(x=>x.sku_id===id);
-      if(e){e.p=(e.q*e.p+q*p)/(e.q+q);e.q+=q}else L.push({sku_id:id,q,p});
+      if(e){e.p=(e.q*e.p+q*p)/(e.q+q);e.q+=q}else L.push({sku_id:id,q:q,p:+p});
     }
-    const tot=L.reduce((a,l)=>a+l.q*l.p,0),qs=L.reduce((a,l)=>a+l.q,0),r4=n=>Math.round(n*1e4)/1e4;
-    const sh=(amt,l)=>r4(tot>0?amt*(l.q*l.p)/tot/l.q:amt/qs);
-    const shp=+$("#shp").value||0,tax=+$("#tax").value||0,fee=+$("#fee").value||0;
-    let on=$("#on2").value.trim();
-    if(!on)on=(sname||"R").replace(/[^A-Za-z0-9]+/g,"").slice(0,10)+"-"+date.replace(/-/g,"")+"-"+String(Date.now()).slice(-4);
-    const o=await Q(sb.from("orders").insert({order_number:on,supplier_id:+sid,site_id:+$("#si2").value,order_date:date}).select().single(),{dup:"Order "+on+" already exists for this supplier."});
+    if(!L.length)return fail("Add at least one item.");
+    /* DECISION B: each order-level amount is split across the lines in whole cents by line value (by quantity if all lines are free).
+       Rounding leftovers go to the largest line, so the lines add back to the amount on the receipt. */
+    const r4=n=>Math.round(n*1e4)/1e4;
+    const shpC=Math.round((+$("#shp").value||0)*100),taxC=Math.round((+$("#tax").value||0)*100),feeC=Math.round((+$("#fee").value||0)*100);
+    const lineVal=L.map(l=>l.q*l.p),tot=lineVal.reduce((a,b)=>a+b,0),qs=L.reduce((a,l)=>a+l.q,0);
+    const w=L.map((l,i)=>tot>0?lineVal[i]/tot:l.q/qs);
+    const split=amt=>{const parts=w.map(x=>Math.round(amt*x));const diff=amt-parts.reduce((a,b)=>a+b,0);
+      if(diff){let big=0;w.forEach((x,i)=>{if(x>w[big])big=i});parts[big]+=diff}return parts};
+    const SH=split(shpC),TX=split(taxC),FE=split(feeC);
+    const on=$("#on2").value.trim()||((sname||"R").replace(/[^A-Za-z0-9]+/g,"").slice(0,10)+"-"+date.replace(/-/g,"")+"-"+String(Date.now()).slice(-4));
+    const o=await Q(sb.from("orders").insert({order_number:on,supplier_id:+sid,site_id:+$("#si2").value,order_date:date,receipt_id:rid}).select().single(),{dup:"Order "+on+" already exists for this supplier."});
     if(!o)return fail();
-    const lines=L.map(l=>{const fo=sh(fee,l);return{order_id:o.order_id,sku_id:l.sku_id,quantity_ordered:l.q,unit_price:Math.max(0,r4(l.p+(fee<0?fo:0))),unit_freight:sh(shp,l),unit_duty:sh(tax,l),unit_other:fee<0?0:fo}});
+    const lines=L.map((l,i)=>{const fe=FE[i]/100;return{order_id:o.order_id,sku_id:l.sku_id,quantity_ordered:l.q,unit_price:Math.max(0,r4(l.p+(fe<0?fe/l.q:0))),unit_freight:r4(SH[i]/100/l.q),unit_duty:r4(TX[i]/100/l.q),unit_other:fe<0?0:r4(fe/l.q)}});
     const ins=await Q(sb.from("order_lines").insert(lines).select(),{chk:"Quantity must be more than 0 and costs cannot be negative."});
     if(!ins){await sb.from("orders").delete().eq("order_id",o.order_id);return fail()}
     if(rcv){const ok=await W(sb.from("inventory_records").insert(L.map(l=>({order_id:o.order_id,sku_id:l.sku_id,arrival_date:ard,quantity_received:l.q}))));
       if(!ok){msg("The order was saved, but its deliveries were not. Record them on the site page.",1);return}}
-    msg("Order "+on+" saved"+(rcv?" and marked received.":"."));
-    /* LEARNING WRITES (silent): log the review with its corrections, remember item and supplier choices. See the block comment above review(). */
-    try{
-      const sup=+sid,edits=[],chg=(f,a,b,item)=>{if(String(a)!==String(b))edits.push({field:f,item:item||null,from:a,to:b})};
-      chg("supplier",nm(d.supplier),sname);chg("order number",nm(d.order_number),$("#on2").value.trim());chg("order date",od,date);
-      chg("shipping",+d.shipping||0,shp);chg("tax",+d.tax||0,tax);chg("other fees",+d.other_fees||0,fee);
-      let mt=0,mc=0;
-      FIN.forEach((f,i)=>{const it=items[i],pk=P[i];chg("quantity",it.q,f.q,it.desc);chg("unit price",it.p,f.p,it.desc);
-        if(pk.k){mt++;if(pk.k.sku_id===f.sku_id)mc++;else chg("SKU",pk.k.sku_code,(S.skus.find(s=>s.sku_id===f.sku_id)||{}).sku_code||"(new)",it.desc)}});
-      await sb.from("receipt_scans").insert({receipt_type:kind,supplier_raw:nm(d.supplier),supplier_id:sup,order_id:o.order_id,items_count:L.length,original:d,edits:edits,fields_changed:edits.length,matched_total:mt,matched_correct:mc});
-      const am={};FIN.forEach((f,i)=>{const it=items[i];[nk(it.desc),it.code&&nk(it.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:sup,alias:a,sku_id:f.sku_id}})});   /* one row per alias: a duplicate key in one upsert makes the database refuse the whole batch */
-      const ar=Object.keys(am).map(k=>am[k]);if(ar.length)await sb.from("item_aliases").upsert(ar,{onConflict:"supplier_id,alias"});
-      if(nk(d.supplier)&&nk(d.supplier)!==nk(sname))await sb.from("supplier_aliases").upsert({alias:nk(d.supplier),supplier_id:sup},{onConflict:"alias"});
-    }catch(e){}
-    logUse("receipt_saved",{receipt_type:kind,supplier_name:sname,items_count:L.length,order_id:o.order_id});   /* usage counter, see app.js logUse */
+    const done=await sb.from("receipts").update({status:"approved",supplier_id:+sid}).eq("receipt_id",rid);
+    msg("Order "+on+" saved"+(rcv?" and marked received.":".")+(done.error?" The receipt could not be marked as done. Tell Dean.":""),!!done.error);
+    /* LEARNING (silent): remember what the receipt called each item, for this supplier. Never blocks saving. */
+    try{const am={};FIN.forEach(f=>{[nk(f.desc),f.code&&nk(f.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:+sid,alias:a,sku_id:f.sku_id}})});
+      const ar=Object.keys(am).map(k=>am[k]);if(ar.length)await sb.from("item_aliases").upsert(ar,{onConflict:"supplier_id,alias"});}catch(e){}
+    logUse("receipt_saved",{supplier_name:sname,items_count:L.length,order_id:o.order_id});
     await loadData();scanPage();
   };
 }
-/*
- * Boot the page.
- */
+
+/* Boot the page. */
 start("scan",scanPage);
 </script>
 </body>
