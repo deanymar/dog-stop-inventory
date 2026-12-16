@@ -480,5 +480,9 @@ await T('add-SKU options hidden from non-admins',async()=>{const l=fs.readFileSy
  ok('Log order drops the add-new SKU option for non-admins',/label==="SKU"&&role!=="admin"/.test(l));
  ok('Setup shows the SKU add form only to admins',/role==="admin"\?"":'<p class="m">Only an admin can add a SKU/.test(st)&&/style="\$\{role==="admin"\?"":"display:none"\}"><button class="pri" id="ka"/.test(st));
  ok('Scan receipt offers + New SKU to admins only',/role==="admin"\?'<option value="__new">\+ New SKU<\/option>'/.test(sc))});
+await T('order date rules',async()=>{const l=fs.readFileSync(root+'log.html','utf8');
+ ok('the order date calendar stops at today',/id="od" value="\$\{today\(\)\}" max="\$\{today\(\)\}"/.test(l));
+ ok('an empty order date uses today and a future date is refused in words',/const od=\$\("#od"\)\.value\|\|today\(\);/.test(l)&&/The order date cannot be later than today\./.test(l)&&/order_date:od/.test(l));
+ ok('the save no longer sends the raw date box',!/order_date:\$\("#od"\)\.value/.test(l))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
