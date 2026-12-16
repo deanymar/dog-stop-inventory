@@ -131,6 +131,35 @@ await T('learning loop',async()=>{
  ok('a one-cent shipping amount is not lost: the lines add back to the cent',ls.length===2&&Math.abs(fr-0.01)<1e-9,JSON.stringify(ls)+' '+w1.msgText());
  const dd=await page('index.html',{receipt_scans:[{fields_changed:2,matched_total:4,matched_correct:3,created_at:new Date().toISOString()},{fields_changed:0,matched_total:2,matched_correct:2,created_at:new Date().toISOString()}],ai_usage_log:[]});await sleep(100);
  const t=dd.q('#uc')&&dd.q('#uc').textContent||'';ok('dashboard shows 1.0 corrections per receipt and 83% matched correctly',/Avg corrections per receipt1\.0/.test(t)&&/Items matched correctly83%/.test(t),t)});
+/* PLAN 7.1 / 7.2 (Phase 2): similar items and suppliers are offered, never picked for the user */
+await T('memory: similar SKUs are offered, not picked',async()=>{
+ const d={receipts:[{receipt_id:6,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/y.jpg'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="6"]').click();await sleep(120);
+ w.set(w.q('#sup'),'1');w.set(w.q('.r-d'),'Test item');await sleep(30);
+ ok('a similar SKU is offered as a button',w.qa('.sgb').length>=1,String(w.qa('.sgb').length));
+ ok('but no SKU is picked for the user',w.q('.r-s').value==='',w.q('.r-s').value);
+ w.qa('.sgb')[0].click();await sleep(20);
+ ok('clicking the suggestion picks it',w.q('.r-s').value==='1',w.q('.r-s').value);
+});
+await T('memory: a new SKU asks Did you mean first (admin)',async()=>{
+ const d={receipts:[{receipt_id:7,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/z.jpg'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="7"]').click();await sleep(120);
+ w.set(w.q('.r-d'),'Test item');await sleep(30);
+ w.set(w.q('.r-s'),'__new');await sleep(40);
+ ok('choosing + New SKU asks Did you mean first',!!w.q('.ov')&&/Did you mean an existing SKU/.test(w.q('.ov').textContent));
+ w.set(w.q('#mc'),'2');w.q('#my').click();await sleep(40);
+ ok('picking the suggestion uses that SKU and creates none',w.q('.r-s').value==='2'&&!w.q('.r-n').style.display.includes('grid'));
+ w.set(w.q('.r-s'),'__new');await sleep(40);
+ w.q('#mn').click();await sleep(40);
+ ok('Cancel leaves the SKU blank, not a new one',w.q('.r-s').value==='');
+});
+await T('memory: a similar supplier name is shown, not picked',async()=>{
+ const d={receipts:[{receipt_id:8,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/w.jpg'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="8"]').click();await sleep(120);
+ w.set(w.q('#sup'),'__new');await sleep(20);w.set(w.q('#sn'),'Test Supplier');await sleep(20);
+ ok('a similar saved supplier is shown',!w.q('#snh').style.display||w.q('#snh').style.display!=='none'&&/Test Supplier A/.test(w.q('#snh').textContent),w.q('#snh').textContent);
+ ok('the supplier is still not picked for the user',w.q('#sup').value==='__new');
+});
 await T('send to slack',async()=>{
  const w=await page('index.html');ok('admin sees Send to Slack and Send test message',!!w.q('#sl')&&!!w.q('#st'));
  w.__DATA.__fnresp={sent:2,failures:[]};w.q('#sl').click();await sleep(30);ok('it asks on screen first',/Send the current alerts to Slack/.test(w.q('.ov').textContent));w.q('#my').click();await sleep(80);
