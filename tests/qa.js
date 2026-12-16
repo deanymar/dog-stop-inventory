@@ -30,7 +30,7 @@ if(st.sel!==null)return{data:st.single?out[0]:out,error:null};return{data:null,e
 if(D.__zero)return{data:[],error:null};return{data:st.sel!==null?[{}]:null,error:null}}
 return b}
 window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(a){calls.push({t:'auth',op:'signOut',p:a});return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
-window.__sb.rpc=function(n,a){calls.push({t:'rpc',op:n,p:a});return Promise.resolve({data:(D.__rpcdata&&D.__rpcdata[n]!==undefined)?D.__rpcdata[n]:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:D.__autherr?{message:D.__autherr}:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
+window.__sb.storage={from:function(b){return{upload:function(p,f,o){calls.push({t:'storage',op:'upload',p:{path:p,type:o&&o.contentType}});return Promise.resolve({error:D.__uperr||null})},createSignedUrl:function(p){return Promise.resolve({data:{signedUrl:'https://signed.test/'+p}})},remove:function(p){calls.push({t:'storage',op:'remove',p:p});return Promise.resolve({error:null})}}}};window.__sb.rpc=function(n,a){calls.push({t:'rpc',op:n,p:a});return Promise.resolve({data:(D.__rpcdata&&D.__rpcdata[n]!==undefined)?D.__rpcdata[n]:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:D.__autherr?{message:D.__autherr}:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
 const base=()=>({profiles:[{user_id:'u1',role:'admin',display_name:'Dean',first_name:'Dean',last_name:'Marko',username:'dean',position:'Owner',employment_date:'2020-01-01',last_login:'2026-11-21T10:00:00Z',is_active:true},{user_id:'u2',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria',position:'Groomer',employment_date:'2024-05-01',last_login:null,is_active:true}],sites:[{site_id:1,name:'Test Room',site_code:'test-room'}],
 skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each'}],
 suppliers:[{supplier_id:1,name:'Test Supplier A'}],
@@ -47,7 +47,7 @@ html=html.replace(/<script src="https:\/\/cdn\.jsdelivr[^"]*"><\/script>/,()=>'<
 .replace('<script src="app.js"></script>',()=>'<script>'+fs.readFileSync(root+'app.js','utf8')+'</script>');
 const dom=new JSDOM(html,{url:'https://example.test/dog-stop-inventory/'+file+(search||''),runScripts:'dangerously',pretendToBeVisual:true,
 beforeParse(w){w.__NARROW=!!narrow;w.Element.prototype.getBoundingClientRect=function(){var p=this.parentElement,i=(p&&p.id==='nav')?Array.prototype.indexOf.call(p.children,this):0;return{top:(w.__NARROW&&i>3)?100:0,left:0,right:0,bottom:0,width:0,height:0}};w.__errors=[];w.addEventListener('error',e=>w.__errors.push(String(e.message)));w.confirm=()=>{w.__errors.push('confirm() was called');return true};
-w.Element.prototype.scrollIntoView=function(){};Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async()=>{}}})}});
+w.Element.prototype.scrollIntoView=function(){};Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async()=>{}}});Object.defineProperty(w,'crypto',{value:require('crypto').webcrypto,configurable:true})}});
 await sleep(150);const w=dom.window;w.q=s=>w.document.querySelector(s);w.qa=s=>[...w.document.querySelectorAll(s)];
 w.set=(el,v)=>{el.value=v;el.dispatchEvent(new w.Event('input',{bubbles:true}));el.dispatchEvent(new w.Event('change',{bubbles:true}))};
 w.key=(el,k)=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
@@ -103,24 +103,32 @@ await T('accounts',async()=>{
  const t2=await page('people.html');t2.qa('.tg')[1].click();await sleep(20);t2.q('#my').click();await sleep(60);ok('turning another account off calls set_active false',t2.calls().some(x=>x.t==='fn'&&x.p.action==='set_active'&&x.p.active===false));
  const g=await page('people.html',{profiles:[{user_id:'u1',role:'purchaser'}]});ok('a non-admin opening People gets nothing',g.q('#app').textContent.trim()==='')});
 await T('usage tracking',async()=>{
- const s=await page('scan.html');s.q('#cp').click();await sleep(40);ok('Copy prompt is logged as prompt_copied',s.calls().some(x=>x.t==='ai_usage_log'&&x.op==='insert'&&x.p.event==='prompt_copied'&&x.p.source==='copy_paste'));
- const reply=JSON.stringify({supplier:'PetSmart',order_number:'R-9',order_date:'2026-11-18',items:[{description:'Beef treats',code:'',quantity:2,unit_price:10},{description:'Test item',code:'TEST-1',quantity:1,unit_price:5}],shipping:0,tax:0,other_fees:0});
- s.set(s.q('#rp'),reply);s.q('#rb2').click();await sleep(30);s.q('#sv2').click();await sleep(250);const lg=s.calls().find(x=>x.t==='ai_usage_log'&&x.p&&x.p.event==='receipt_saved');
- ok('saving a receipt logs receipt_saved with the item count',lg&&lg.p.items_count===2&&lg.p.supplier_name==='PetSmart',JSON.stringify(lg&&lg.p));
  const now=new Date().toISOString();const d=await page('index.html',{ai_usage_log:[{event:'prompt_copied',created_at:now},{event:'prompt_copied',created_at:now},{event:'receipt_saved',items_count:3,created_at:now}]});await sleep(80);
  const t=d.q('#uc')&&d.q('#uc').textContent||'';ok('admin dashboard shows the usage card with 2 prompts, 1 receipt, 3.0 items',/Prompts copied2/.test(t)&&/Receipts saved1/.test(t)&&/3\.0/.test(t),t);
  const d2=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser'}],ai_usage_log:[{event:'prompt_copied',created_at:now}]});await sleep(60);ok('non-admins do not see the usage card',!d2.q('#uc'))});
 await T('learning loop',async()=>{
- const reply=JSON.stringify({supplier:'PETSMART #1234 Plano',order_number:'R-77',order_date:'2026-11-20',items:[{description:'Beef Treats, Small 12oz',code:'',quantity:2,unit_price:10}],shipping:0,tax:0,other_fees:0});
- const d={item_aliases:[{supplier_id:1,alias:'beef treats small 12oz',sku_id:2}],supplier_aliases:[{alias:'petsmart 1234 plano',supplier_id:1}]};
- const w=await page('scan.html',d);w.set(w.q('#rp'),reply);w.q('#rb2').click();await sleep(80);
- ok('a remembered supplier wording preselects your supplier',w.q('#sup').value==='1',w.q('#sup').value);
- ok('a remembered item wording preselects your SKU and says so',w.q('.r-s').value==='2'&&/past choices/.test(w.q('.li').textContent),w.q('.r-s').value+' '+w.q('.li').textContent.slice(0,60));
- const w0=await page('scan.html');w0.set(w0.q('#rp'),reply);w0.q('#rb2').click();await sleep(80);ok('with no memory the item is flagged "Not found"',/Not found/.test(w0.q('.li').textContent));
- w.set(w.q('.r-q'),'3');w.q('#sv2').click();await sleep(300);
- const rs=w.calls().find(x=>x.t==='receipt_scans'&&x.op==='insert');
- ok('saving logs the review with the correction (quantity 2 -> 3)',rs&&rs.p.fields_changed>=1&&rs.p.edits.some(e=>e.field==='quantity'&&e.from===2&&e.to===3)&&rs.p.matched_total===1&&rs.p.matched_correct===1,JSON.stringify(rs&&rs.p));
+ const fakeFile=t=>({type:t,size:3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
+ const d={item_aliases:[{supplier_id:1,alias:'beef treats small 12oz',sku_id:2}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
+ ok('opening a waiting receipt shows the review form with no supplier picked for you',!!w.q('#sup')&&w.q('#sup').value==='');
+ ok('the receipt is shown from a short-lived link',/signed\.test\/2026\/12\/x\.jpg/.test(w.q('#rv').innerHTML));
+ w.set(w.q('#sup'),'1');w.set(w.q('.r-d'),'Beef Treats, Small 12oz');await sleep(20);
+ ok('a remembered item wording preselects the SKU and says so',w.q('.r-s').value==='2'&&/past choices/.test(w.q('.li').textContent),w.q('.r-s').value+' | '+w.q('.li').textContent.slice(0,80));
+ w.set(w.q('.r-q'),'2');w.set(w.q('.r-p'),'10');w.q('#sv2').click();await sleep(300);
+ const o=w.calls().find(x=>x.t==='orders'&&x.op==='insert');ok('the order is linked to the receipt',o&&o.p.receipt_id===5,JSON.stringify(o&&o.p));
+ const rc=w.calls().find(x=>x.t==='receipts'&&x.op==='update');ok('the receipt is marked approved with its supplier',rc&&rc.p.status==='approved'&&rc.p.supplier_id===1,JSON.stringify(rc&&rc.p));
  ok('saving remembers the item wording for this supplier',w.calls().some(x=>x.t==='item_aliases'&&x.op==='upsert'&&x.p.some(r=>r.alias==='beef treats small 12oz'&&r.sku_id===2&&r.supplier_id===1)));
+ ok('no write to the old receipt_scans table',!w.calls().some(x=>x.t==='receipt_scans'));
+ /* DECISION C: no default supplier */
+ const w0=await page('scan.html',d);await sleep(40);w0.q('[data-r="5"]').click();await sleep(120);w0.set(w0.q('.r-d'),'Thing');w0.set(w0.q('.r-s'),'1');w0.set(w0.q('.r-q'),'1');w0.set(w0.q('.r-p'),'4');w0.q('#sv2').click();await sleep(60);
+ ok('no default supplier: saving without choosing one is refused',/Choose the supplier/.test(w0.msgText())&&!w0.calls().some(x=>x.t==='orders'&&x.op==='insert'),w0.msgText());
+ /* DECISION B: a one-cent shipping amount across two equal lines lands on the receipt to the cent */
+ const w1=await page('scan.html',d);await sleep(40);w1.q('[data-r="5"]').click();await sleep(120);w1.set(w1.q('#sup'),'1');
+ w1.set(w1.q('.r-d'),'Line A');w1.set(w1.q('.r-s'),'1');w1.set(w1.q('.r-q'),'1');w1.set(w1.q('.r-p'),'10');
+ w1.q('#addl').click();const l2=w1.qa('.li')[1];w1.set(l2.querySelector('.r-d'),'Line B');w1.set(l2.querySelector('.r-s'),'2');w1.set(l2.querySelector('.r-q'),'1');w1.set(l2.querySelector('.r-p'),'10');
+ w1.set(w1.q('#shp'),'0.01');w1.q('#sv2').click();await sleep(300);
+ const ls=(w1.calls().find(x=>x.t==='order_lines'&&x.op==='insert')||{}).p||[];const fr=ls.reduce((a,l)=>a+l.unit_freight*l.quantity_ordered,0);
+ ok('a one-cent shipping amount is not lost: the lines add back to the cent',ls.length===2&&Math.abs(fr-0.01)<1e-9,JSON.stringify(ls)+' '+w1.msgText());
  const dd=await page('index.html',{receipt_scans:[{fields_changed:2,matched_total:4,matched_correct:3,created_at:new Date().toISOString()},{fields_changed:0,matched_total:2,matched_correct:2,created_at:new Date().toISOString()}],ai_usage_log:[]});await sleep(100);
  const t=dd.q('#uc')&&dd.q('#uc').textContent||'';ok('dashboard shows 1.0 corrections per receipt and 83% matched correctly',/Avg corrections per receipt1\.0/.test(t)&&/Items matched correctly83%/.test(t),t)});
 await T('send to slack',async()=>{
@@ -343,22 +351,33 @@ await T('site page',async()=>{const w=await page('site.html',{},'?s=test-room');
  w3.set(w3.q('.v-d'),'2026-01-12');w3.set(w3.q('.v-q'),'90');w3.key(w3.q('.v-q'),'Enter');await sleep(60);ok('Enter saves the delivery edit',w3.calls().some(x=>x.t==='inventory_records'&&x.op==='update'&&x.p.quantity_received===90)&&/Delivery updated/.test(w3.msgText()),w3.msgText());
  const w4=await page('site.html',{},'?s=nope');ok('unknown site code shows Site not found',/Site not found/.test(w4.q('#app').textContent));
  const w5=await page('site.html',{},'?s=test-room');w5.q('.xdel').click();await sleep(60);ok('deleting a delivery asks on screen',/delete the delivery/.test(w5.q('.ov').textContent),w5.q('.ov')&&w5.q('.ov').textContent)});
-await T('scan',async()=>{const w=await page('scan.html');ok('prompt box filled with JSON instructions',/ONLY one JSON object/.test(w.q('#pr').value));
- const reply='Sure! ```json\n'+JSON.stringify({supplier:'PetSmart',order_number:'R-55',order_date:'2026-11-18',items:[{description:'Beef treats small 12oz',code:'',quantity:2,unit_price:10},{description:'Test item',code:'TEST-1',quantity:1,unit_price:5}],shipping:3,tax:2,other_fees:0})+'\n```';
- ok('Read receipt is disabled until something is pasted',w.q('#rb2').disabled);w.set(w.q('#rp'),'not json');w.q('#rb2').click();ok('garbage reply gives a clear message',/could not read that/i.test(w.msgText()));
- w.set(w.q('#rp'),reply);w.q('#rb2').click();await sleep(30);
- ok('PetSmart not found: offers a NEW supplier with the name filled in',w.q('#sup').value==='__new'&&w.q('#sn').value==='PetSmart');
- const sels=w.qa('.r-s');ok('item with code TEST-1 is matched to the existing SKU, the other offers a new SKU',sels[1].value==='1'&&sels[0].value==='__new',sels.map(s=>s.value).join());
- ok('online order defaults to "not yet received"',w.document.querySelector('input[name=rc]:checked').value==='no');
- const w2=await page('scan.html');w2.document.querySelector('input[name=kind][value=store]').click();w2.set(w2.q('#rp'),reply);w2.q('#rb2').click();await sleep(30);ok('store receipt: received defaults to Yes',w2.document.querySelector('input[name=rc]:checked').value==='yes');
- w2.q('#sv2').click();await sleep(250);const c=w2.calls().filter(x=>x.op==='insert'&&x.t!=='ai_usage_log'&&x.t!=='receipt_scans');const names=c.map(x=>x.t).join();
- ok('save creates supplier, SKU, order, lines and a delivery in that order',names==='suppliers,skus,orders,order_lines,inventory_records',names+' / '+w2.msgText());
- const ln=(c.find(x=>x.t==='order_lines')||{}).p||[];const l0=ln.find(x=>x.unit_price===10)||{};
- ok('shipping and tax are spread by value (freight 1.2, tax 0.8 per unit on the 2 x $10 line)',Math.abs(l0.unit_freight-1.2)<1e-6&&Math.abs(l0.unit_duty-0.8)<1e-6,JSON.stringify(l0));
- const w3=await page('scan.html');w3.set(w3.q('#rp'),reply);w3.q('#rb2').click();await sleep(30);w3.q('#sv2').click();await sleep(250);
- ok('online order: no delivery created by default',!w3.calls().some(x=>x.t==='inventory_records'&&x.op==='insert'));
- const w4=await page('scan.html');w4.set(w4.q('#rp'),reply);w4.q('#rb2').click();await sleep(30);w4.set(w4.q('#fee'),'-5');w4.q('#sv2').click();await sleep(250);
- const l4=((w4.calls().find(x=>x.t==='order_lines'&&x.op==='insert')||{}).p||[]).find(x=>x.quantity_ordered===2)||{};ok('a discount lowers the unit price and never makes a negative cost',l4.unit_other===0&&l4.unit_price<10,JSON.stringify(l4))});
+await T('scan',async()=>{
+ const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
+ const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};
+ const src=fs.readFileSync(root+'scan.html','utf8'),code=src.replace(/<!--[\s\S]*?-->/g,'');
+ const w=await page('scan.html');const inp=w.q('#rf');
+ ok('the picker accepts JPG, PNG and PDF and opens the camera on phones',!!inp&&/image\/jpeg/.test(inp.accept)&&/application\/pdf/.test(inp.accept)&&inp.getAttribute('capture')==='environment');
+ ok('the copy-and-paste box is gone',!w.q('#pr')&&!w.q('#rp')&&!w.q('#cp'));
+ ok('the page makes no AI call (no fetch, no API address)',!/fetch\(|anthropic\.com/i.test(code));
+ const w2=await page('scan.html',{receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held'}]});await sleep(60);
+ ok('a waiting receipt is listed as Waiting',/Waiting/.test(w2.q('#held').textContent)&&!!w2.q('[data-r="5"]'),w2.q('#held').textContent);
+ await upload(w,'image/jpeg');
+ const up=w.calls().find(x=>x.t==='storage'&&x.op==='upload');
+ ok('the file is stored in the private receipts bucket under year/month/hash',up&&/^\d{4}\/\d{2}\/[0-9a-f]{64}\.jpg$/.test(up.p.path)&&up.p.type==='image/jpeg',JSON.stringify(up&&up.p));
+ const ins=w.calls().find(x=>x.t==='receipts'&&x.op==='insert');
+ ok('a receipts row is saved as pending, held, from an upload',ins&&ins.p.status==='pending'&&ins.p.read_state==='held'&&ins.p.source==='upload'&&ins.p.input_type==='jpg'&&ins.p.file_hash&&ins.p.file_hash.length===64,JSON.stringify(ins&&ins.p));
+ ok('the user is told the receipt is waiting',/Receipt saved/.test(w.msgText()),w.msgText());
+ const w3=await page('scan.html');await upload(w3,'image/gif');
+ ok('other file types are refused before anything is stored',/not allowed/.test(w3.msgText())&&!w3.calls().some(x=>x.t==='storage'),w3.msgText());
+ const w4=await page('scan.html');await upload(w4,'application/pdf',11*1024*1024);
+ ok('a file over 10 MB is refused',/over 10 MB/.test(w4.msgText())&&!w4.calls().some(x=>x.t==='storage'),w4.msgText());
+ const w5=await page('scan.html',{__errors:{'storage.upload':{message:'boom'}}});
+ w5.__DATA.__errors={};await upload(w5,'image/png');
+ ok('PNG uploads are stored as png',w5.calls().some(x=>x.t==='receipts'&&x.op==='insert'&&x.p.input_type==='png'));
+ const h3=require('crypto').createHash('sha256').update(Buffer.from([1,2,3])).digest('hex');const w6=await page('scan.html',{receipts:[{receipt_id:9,file_hash:h3}]});
+ await upload(w6,'image/jpeg');
+ ok('the same file is not saved twice (fingerprint check runs first)',w6.calls().some(x=>x.t==='receipts'&&x.op==='select')&&!w6.calls().some(x=>x.t==='receipts'&&x.op==='insert'),w6.msgText());
+ ok('staff upload to receipts only: no orders are created from the upload',!w.calls().some(x=>x.t==='orders'&&x.op==='insert'))});
 await T('account',async()=>{const w=await page('account.html');ok('account page shows name and user id',/Dean/.test(w.q('#app').textContent)&&/u1/.test(w.q('#app').textContent))});
 await T('modal keys',async()=>{const w=await page('setup.html');w.qa('.xdel')[2].click();await sleep(60);ok('Cancel is focused first (Enter cannot delete by accident)',w.document.activeElement.id==='mn');w.key(w.document,'Escape');await sleep(20);ok('Escape closes the popup',!w.q('.ov'))});
 await T('enter rules',async()=>{const w=await page('setup.html');w.set(w.q('#sn'),'X');w.key(w.q('#sn'),'Enter');await sleep(40);const n1=w.calls().filter(x=>x.op==='insert').length;
