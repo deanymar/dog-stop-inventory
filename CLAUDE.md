@@ -8,6 +8,7 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
 - `CODE_MAP.md`: which file/function owns what, page -> table matrix, data flows, symptom -> cause table. **Check it first.**
 - `README.md`: architecture, intended database (section 6), business rules (7), decision log D1-D37 (8). Don't reverse a logged decision without saying so.
 - `DESIGN.md`: **read it before ANY visual change** (colors, fonts, spacing, buttons, forms, tables, alerts, layout, charts, on-screen wording). Use `/design`. Its palette is a proposal until Dean approves it; don't change `style.css` colors without that.
+- `docs/receipt-ai/PLAN.md`: design and build plan for the AI receipt scanner (scan.html, Slack intake, Claude cost tab). **Read it before any receipt or AI work.** `docs/receipt-ai/PROMPT_LOG.md` holds the live prompt, versions, test runs and supplier hints; update it whenever the prompt, schema, model or hints change.
 - `PROMPTS.md`: history of database changes made via the Supabase AI assistant. Many sections say "written, not yet run": **don't assume a table, view or column from those sections exists.**
 
 ## Stack (deliberately simple, decision D8)
