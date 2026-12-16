@@ -484,5 +484,9 @@ await T('order date rules',async()=>{const l=fs.readFileSync(root+'log.html','ut
  ok('the order date calendar stops at today',/id="od" value="\$\{today\(\)\}" max="\$\{today\(\)\}"/.test(l));
  ok('an empty order date uses today and a future date is refused in words',/const od=\$\("#od"\)\.value\|\|today\(\);/.test(l)&&/The order date cannot be later than today\./.test(l)&&/order_date:od/.test(l));
  ok('the save no longer sends the raw date box',!/order_date:\$\("#od"\)\.value/.test(l))});
+await T('order history keeps order numbers on one line',async()=>{const h=fs.readFileSync(root+'history.html','utf8'),c=fs.readFileSync(root+'style.css','utf8');
+ ok('order numbers are cut to 8 characters in the table with the full number as a tooltip',/title="\$\{H\(r\.o\.order_number\)\}"><b>\$\{H\(oneLine\(r\.o\.order_number\)\)\}/.test(h)&&/s\.length>8\?s\.slice\(0,8\)\+"…":s/.test(h));
+ ok('the opened row shows the full order number',/Full order number: <b>\$\{H\(r\.o\.order_number\)\}<\/b>/.test(h));
+ ok('table order numbers do not wrap',/\.onum\{white-space:nowrap\}/.test(c))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

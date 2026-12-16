@@ -37,6 +37,7 @@ svg{width:100%;height:auto}
 .wk div{flex:1;background:var(--line);border-radius:3px 3px 0 0;min-width:10px}.wk div.hot{background:var(--w)}
 table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.onum{white-space:nowrap}
 .al{border-left:4px solid var(--d)}
 /* Green/red message bar. At the TOP since Nov 20: the bottom was easy to miss. */
 #msg{position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:6px;color:#fff;z-index:9}

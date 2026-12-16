@@ -49,6 +49,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Send to Slack buttons | `index.html`: `slack()`; Edge Function `send-alerts` |
 | AI usage counting | `app.js`: `logUse()`; called by `scan.html`; shown by `index.html` `usageCard()` |
 | Order number capitals and spaces (saved in capitals, unique per supplier) | `log.html`: the save handler (`.toUpperCase()`); database index `orders_number_upper_supplier_uq` (migration 015) |
+| Order number on one line in Order history (8 characters, full number on hover and in the opened row) | `history.html` `oneLine()` and the order row; `.onum` in `style.css`; D62 |
 | Order date rules (today default, no future dates) | `log.html` order date input (`max`) and the save handler (`const od`); D61 |
 | Add-new SKU shown to admins only (Log order, Scan receipt, Setup) | `log.html` `rs()`, `scan.html` SKU select, `setup.html` SKU form (`role` global from app.js); D60 |
 | Plain-English errors | `app.js`: `nice()` |
