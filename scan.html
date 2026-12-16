@@ -6,6 +6,8 @@
         receipts later, with no change to this page.
   SOURCE: docs/receipt-ai/PLAN.md sections 4, 7, 8 and 9 (Phase 2). Decision B (leftover cents go to the largest line) and decision C
         (no silent default supplier) approved by Dean Dec 16 2026. Tables from migrations 017 and 018 [P7, Dec 2026].
+        Phase 2 memory [P7, Dec 2026]: up to 3 similar SKUs are offered for the user to pick (never preselected); an admin choosing
+        + New SKU is first asked "Did you mean" with the similar ones; a similar supplier name is shown, never picked (PLAN 7.1-7.2).
   Writes: receipts, storage bucket 'receipts', suppliers, skus, orders, order_lines, inventory_records (when received),
         item_aliases. Staff who upload but cannot approve see only their own waiting receipts.
   Loads: supabase-js (CDN), config.js, app.js, then the script below.
@@ -29,7 +31,7 @@ const BUCKET="receipts", MAX_BYTES=10*1024*1024;
 /* Allowed uploads. input_type matches the check constraint in migration 017. */
 const FILE_TYPES={"image/jpeg":{ext:"jpg",input:"jpg"},"image/png":{ext:"png",input:"png"},"application/pdf":{ext:"pdf",input:"pdf"}};
 const CAN_REVIEW=()=>role==="admin"||role==="purchaser";
-const HINTS={learned:"Matched from your past choices",code:"Matched by item code",guess:"Best guess from the words. Check it",new:"Not found"};
+const HINTS={learned:"Matched from your past choices",code:"Matched by item code",guess:"Similar SKUs found. Pick one, or choose + New SKU",new:"Not found"};
 
 /* Fingerprint (SHA-256) of the file, so the same file is never saved twice. SubtleCrypto needs https, which GitHub Pages gives us. */
 async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,"0")).join("")}
@@ -98,12 +100,13 @@ async function review(rid){
   const IA=ial.error?[]:(ial.data||[]);
   const words=s=>new Set(lc(s).split(/[^a-z0-9]+/).filter(w=>w.length>2));
   const score=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return 0;let n=0;x.forEach(w=>{if(y.has(w))n++});return n/Math.max(x.size,y.size)};
-  const bestSku=(desc,code)=>{let b=null,bs=0;S.skus.forEach(k=>{const s=code&&lc(k.sku_code)===lc(code)?1:score(desc,k.description);if(s>bs){bs=s;b=k}});return bs>=.5?b:null};
+  /* PLAN 7.2 step 3: up to 3 similar SKUs, best first. They are shown for the user to pick; none is chosen for them. */
+  const topSkus=(desc,code)=>{const out=[];S.skus.forEach(k=>{const s=code&&lc(k.sku_code)===lc(code)?1:score(desc,k.description);if(s>=.4)out.push({k:k,s:s})});return out.sort((a,b)=>b.s-a.s).slice(0,3)};
   const pick=(desc,code,sid)=>{const keys=[code&&nk(code),nk(desc)].filter(Boolean);
     const L=IA.find(a=>sid&&a.supplier_id==sid&&keys.indexOf(a.alias)>=0);
     if(L){const k=S.skus.find(s=>s.sku_id==L.sku_id);if(k)return{k:k,how:"learned"}}
     const c=code&&S.skus.find(s=>lc(s.sku_code)===lc(code));if(c)return{k:c,how:"code"};
-    const g=bestSku(desc,code);return g?{k:g,how:"guess"}:{k:null,how:"new"}};
+    return{k:null,how:"new",sugg:topSkus(desc,code)}};
   const lineHTML=()=>`<div class="card li" style="margin:0 0 12px"><p class="m hint" style="margin:0 0 8px"></p><div class="g">
      <label>On the receipt<input class="r-d"></label>
      <label>Item code (optional)<input class="r-code"></label>
@@ -114,6 +117,7 @@ async function review(rid){
   $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Order details</h2><div class="g">
     <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
     <label id="snl" style="display:none">New supplier name<input id="sn"></label>
+    <p class="m" id="snh" style="display:none;color:var(--w)"></p>
     <label>Order number (from supplier)<input id="on2"></label>
     <label>Order date<input type="date" id="od2" value="${today()}"></label>
     <label>Destination site<select id="si2">${opt(S.sites,"site_id","name")}</select></label></div></div>
@@ -127,16 +131,28 @@ async function review(rid){
     const showNew=()=>{n.style.display=s.value==="__new"?"grid":"none"};
     const apply=()=>{if(s.dataset.touched)return;const desc=d.value.trim(),cd=code.value.trim();if(!desc&&!cd){hint.textContent="";return}
       const sid=$("#sup").value;const m=pick(desc,cd,sid&&sid!=="__new"?sid:null);
-      s.value=m.k?String(m.k.sku_id):(role==="admin"?"__new":"");
-      hint.textContent=m.how==="guess"?HINTS.guess+": "+m.k.sku_code:m.how==="new"?(role==="admin"?HINTS.new+". A new SKU will be created unless you pick one":HINTS.new+". Pick a SKU"):HINTS[m.how];
-      hint.style.color=(m.how==="guess"||m.how==="new")?"var(--w)":"";showNew()};
+      const sg=m.sugg||[];c._sugg=sg;
+      s.value=m.k?String(m.k.sku_id):(sg.length?"":(role==="admin"?"__new":""));
+      if(sg.length){hint.innerHTML=H(HINTS.guess)+": "+sg.map(x=>`<button type="button" class="sgb" data-sku="${H(x.k.sku_id)}">${H(x.k.sku_code)} (${Math.round(x.s*100)}%)</button>`).join(" ");
+        hint.querySelectorAll(".sgb").forEach(b=>b.onclick=()=>{s.value=b.dataset.sku;s.dataset.touched="1";hint.textContent="Picked by you";hint.style.color="";showNew()});hint.style.color="var(--w)"}
+      else{hint.textContent=m.how==="new"?(role==="admin"?HINTS.new+". A new SKU will be created unless you pick one":HINTS.new+". Pick a SKU"):HINTS[m.how];hint.style.color=m.how==="new"?"var(--w)":""}
+      showNew()};
     c._apply=apply;d.onchange=apply;code.onchange=apply;
-    s.onchange=()=>{s.dataset.touched="1";hint.textContent="";showNew()};
+    /* PLAN 7.2 step 4: before a new SKU is created, offer the similar ones (admin only). Cancel leaves the choice blank. */
+    s.onchange=async()=>{s.dataset.touched="1";hint.textContent="";
+      if(s.value==="__new"&&c._sugg&&c._sugg.length){
+        const v=await askChoice("Did you mean an existing SKU?","These look similar to what is on the receipt. Pick one, or create a new SKU anyway.",
+          [...c._sugg.map(x=>[String(x.k.sku_id),x.k.sku_code+" "+x.k.description+" ("+Math.round(x.s*100)+"% similar)"]),["__new","Create a new SKU anyway"]],{ph:"Choose…"});
+        s.value=v===null?"":v}
+      showNew()};
     showNew()};
   const addLine=()=>{linesEl.insertAdjacentHTML("beforeend",lineHTML());wireLine(linesEl.lastElementChild)};
   addLine();
   $("#addl").onclick=addLine;
-  const sw=()=>{$("#snl").style.display=$("#sup").value==="__new"?"flex":"none"};
+  /* PLAN 7.1 step 3: similar existing supplier names are shown, never picked. */
+  $("#sn").oninput=()=>{const t=$("#sn").value.trim(),h=$("#snh");const m=t?S.sup.filter(x=>score(t,x.name)>=.5):[];
+    h.textContent=m.length?"Similar supplier already saved: "+m.map(x=>x.name).join(", ")+". Choose it above instead if it is the same one.":"";h.style.display=m.length?"":"none"};
+  const sw=()=>{$("#snl").style.display=$("#sup").value==="__new"?"flex":"none";$("#snh").style.display="none"};
   $("#sup").onchange=()=>{sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};sw();
   $("#rv").scrollIntoView({behavior:"smooth"});
 

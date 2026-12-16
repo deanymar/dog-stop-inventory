@@ -76,7 +76,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` (all pages) | `profiles` (role, name), `sites`, `skus`, `suppliers`, `pending_tasks` (badge count); row counts for delete pre-checks | deletes through `bindDel` |
 | `index.html` | `orders` (+ `order_lines`), `usage_events`, view `v_lead_time_alerts`, `ai_usage_log` (admins) | none |
 | `log.html` | lists from app.js | `orders`, `order_lines`; inline add to `suppliers`, `skus`; `pending_tasks` (mark done) |
-| `scan.html` | lists from app.js | `suppliers`, `skus`, `orders`, `order_lines`, `inventory_records`, `ai_usage_log` (counts) |
+| `scan.html` | lists from app.js; `item_aliases` (learned matches) | `suppliers`, `skus`, `orders`, `order_lines`, `inventory_records`, `receipts`, `item_aliases`, `ai_usage_log` (counts) |
 | `history.html` | `orders` (+ `order_lines`), `inventory_records`; export builds a file in the browser | `order_lines` (edit); deletes order, its lines and deliveries |
 | `tasks.html` | `pending_tasks` | `pending_tasks` (add, delete) |
 | `claude-api.html` | `app_settings`, `receipts` (count), `receipt_reads` (cost sum) | `app_settings` (admin only, RLS) |
