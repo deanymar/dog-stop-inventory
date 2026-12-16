@@ -41,7 +41,7 @@ function logPage(){
   const sw=()=>{$("#ns").style.display=$("#su").value==="__new"?"grid":"none";$("#nk").style.display=$("#sk").value==="__new"?"grid":"none"};
   const skl=k=>k.sku_code+" "+k.description;
   rs("#su",S.sup,"supplier_id","name","supplier");rs("#sk",S.skus,"sku_id",skl,"SKU");
-  if(t){if(t.sku_id)$("#sk").value=t.sku_id;if(t.site_id)$("#si").value=t.site_id}
+  if(t){if(t.sku_id)$("#sk").value=t.sku_id;if(t.site_id)$("#si").value=t.site_id;if(t.supplier_id)$("#su").value=t.supplier_id;if(t.order_date)$("#od").value=t.order_date}
   $("#su").onchange=sw;$("#sk").onchange=sw;sw();
   // Enable the inline Add buttons only when their required boxes are filled (you asked, Nov 19).
   const en=(ids,b)=>{const f=()=>{$(b).disabled=!ids.every(i=>$(i).value.trim())};ids.forEach(i=>$(i).oninput=f)};

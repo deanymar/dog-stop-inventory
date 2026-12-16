@@ -488,5 +488,9 @@ await T('order history keeps order numbers on one line',async()=>{const h=fs.rea
  ok('order numbers are cut to 8 characters in the table with the full number as a tooltip',/title="\$\{H\(r\.o\.order_number\)\}"><b>\$\{H\(oneLine\(r\.o\.order_number\)\)\}/.test(h)&&/s\.length>8\?s\.slice\(0,8\)\+"…":s/.test(h));
  ok('the opened row shows the full order number',/Full order number: <b>\$\{H\(r\.o\.order_number\)\}<\/b>/.test(h));
  ok('table order numbers do not wrap',/\.onum\{white-space:nowrap\}/.test(c))});
+await T('task supplier and order date',async()=>{const t=fs.readFileSync(root+'tasks.html','utf8'),l=fs.readFileSync(root+'log.html','utf8'),m=fs.readFileSync(root+'supabase/migrations/016_pending_tasks_supplier_and_order_date.sql','utf8');
+ ok('migration 016 adds optional supplier_id (linked to suppliers) and order_date to pending_tasks',/add column if not exists supplier_id bigint references public\.suppliers\(supplier_id\), add column if not exists order_date date/.test(m));
+ ok('Add task saves the supplier as an ID and the order date',/supplier_id:\$\("#tsu"\)\.value\|\|null,order_date:\$\("#tod"\)\.value\|\|null/.test(t));
+ ok('Log order pre-fills supplier and order date from the task',/if\(t\.supplier_id\)\$\("#su"\)\.value=t\.supplier_id;if\(t\.order_date\)\$\("#od"\)\.value=t\.order_date/.test(l))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

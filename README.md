@@ -114,7 +114,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | `order_lines` | `order_line_id`, `order_id`, `sku_id`, `quantity_ordered`, `unit_price`, `unit_freight`, `unit_duty`, `unit_other`, **generated** `landed_unit_cost` (sum of the four unit costs) and `line_spend` (landed x quantity, 2 decimals); **unique (`order_id`, `sku_id`)** |
 | `inventory_records` | `inventory_id`, `order_id`, `sku_id`, `arrival_date`, `quantity_received`; composite foreign key (`order_id`, `sku_id`) to `order_lines` |
 | `usage_events` | `usage_id`, `site_id`, `sku_id`, `event_type` (use, waste, adjustment), `quantity_change` (negative = used), `note`, `recorded_by`, `created_at` |
-| `pending_tasks` | `task_id`, `task_type`, `reference`, `sku_id`, `site_id`, `status` (open/done), `completed_order_id`, `created_at`, `completed_at` |
+| `pending_tasks` | `task_id`, `task_type`, `reference`, `sku_id`, `site_id`, `status` (open/done), `completed_order_id`, `supplier_id` and `order_date` (both optional, migration 016), `created_at`, `completed_at` |
 | `sku_baseline_overrides` | `sku_id`, `supplier_id`, `baseline_days` (manual baseline, optional) |
 | `profiles` | `user_id` (= Supabase user), `display_name`, `role` (admin, purchaser, site_staff); added in P5: `username`, `first_name`, `last_name`, `position`, `employment_date`, `is_active`, `last_login` |
 | `receipt_scans`, `item_aliases`, `supplier_aliases` | P5 learning loop (see D28): review log with corrections; remembered item wording per supplier -> SKU; remembered supplier wording -> supplier |
@@ -231,6 +231,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | D60 | P7, Dec 15 2026 | Only admins see "+ Add new SKU" (Log order, Scan receipt) or the SKU add form (Setup). Purchasers can still add suppliers. The database already allowed only admins to add SKUs (QA G6) | The page offered an action the database then refused. Hiding it removes the error; the database rule stays the real protection |
 | D61 | P7, Dec 15 2026 | Order date on Log order: the calendar stops at today (future dates are greyed out); an empty box uses today's date in the business timezone; a future date that still gets through is refused with "The order date cannot be later than today." (QA H2, H3) | Dean: always have a default date, use today, grey out the future. A raw database message for an empty date was the H3 failure |
 | D62 | P7, Dec 15 2026 | Order history shows order numbers on one line: the first 8 characters, then "…" when longer. The full number is in the hover tooltip and in the opened row. The entry box is not capped (QA H1) | Dean: the single line should hold 8 characters and the rest should be reachable by hover or click. A long number wrapped and made its row taller. The entry limit is a separate decision, not made here |
+| D63 | P7, Dec 15 2026 | A pending task can carry the supplier and the order date (migration 016, IDs and dates only). Clicking Log order fills order number, supplier, destination and order date | Dean: the whole top of the order should already be filled when the order number is known. The supplier is stored as an ID, never as text |
 
 ## 9. Testing
 
