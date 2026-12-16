@@ -442,6 +442,8 @@ await T('drop close reason text file',async()=>{const m=fs.readFileSync(root+'su
  ok('migration 014 refuses to run if any order has reason text but no reason id, then drops the text column',/close_reason is not null and close_reason_id is null/.test(m)&&/raise exception/.test(m)&&/drop column if exists close_reason;/.test(m));
  ok('migration 014 keeps the close_reason column in both views, now read from close_reason_lkp, and close_order no longer writes text',(m.match(/cr\.reason_text (as|AS) close_reason/g)||[]).length===2&&!/set closed_at = now\(\), close_reason =/.test(m)&&/set closed_at = now\(\), close_reason_id = p_reason_id/.test(m));
  ok('the QA seed script sets close_reason_id, not text',/closed_at, close_reason_id\)/.test(sd)&&!/closed_at, close_reason\)/.test(sd))});
+await T('cron timeout',async()=>{const c=fs.readFileSync(root+'supabase/cron/send_alerts_hourly.sql','utf8');
+ ok('the hourly job gives the function 30 seconds (pg_net default is 5 and the Dec 15 run timed out)',/timeout_milliseconds := 30000/.test(c))});
 await T('order line view file',async()=>{const m=fs.readFileSync(root+'supabase/migrations/012_order_line_state.sql','utf8');
  ok('migration 012 is a read-only per-line view with security_invoker and grants for signed-in users and the service role',/create or replace view public\.v_order_line_state with \(security_invoker = true\)/.test(m)&&/grant select on public\.v_order_line_state to authenticated, service_role/.test(m)&&!/\b(drop table|delete from|truncate)\b/i.test(m))});
 await T('SKU-aware totals row',async()=>{

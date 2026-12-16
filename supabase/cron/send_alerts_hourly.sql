@@ -3,6 +3,8 @@
 -- app_settings.alert_send_hour, which the admin sets on the dashboard. So the send time can change without touching the schedule.
 -- WHY hourly and not a fixed UTC time: pg_cron runs in UTC, and a fixed UTC time moves by an hour when daylight saving changes.
 -- [Dec 14 2026] The hour is now checked in app_settings.business_timezone (migration 011), no longer a hardcoded Central.
+-- [Dec 15 2026] The call now waits up to 30 seconds (timeout_milliseconds). pg_net's default is 5 seconds, and the 8 AM run on Dec 15 timed out
+--   at 5 s (a cold start of the function) and recorded no reply. With real alerts to post, a cut-off call risks a half-finished send.
 -- RUN ONCE, in the SQL Editor, AFTER migration 008 and send-alerts v13 are deployed.
 -- The secrets stay in Vault (cron_secret, anon_key). Nothing secret is written in this file.
 -- To turn it off:  select cron.unschedule('send-alerts-hourly');
@@ -24,7 +26,8 @@ select cron.schedule(
           'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'anon_key'),
           'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')
         ),
-        body := '{}'::jsonb
+        body := '{}'::jsonb,
+        timeout_milliseconds := 30000
       );
     end if;
   end $$;
