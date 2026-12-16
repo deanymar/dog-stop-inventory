@@ -492,5 +492,9 @@ await T('task supplier and order date',async()=>{const t=fs.readFileSync(root+'t
  ok('migration 016 adds optional supplier_id (linked to suppliers) and order_date to pending_tasks',/add column if not exists supplier_id bigint references public\.suppliers\(supplier_id\), add column if not exists order_date date/.test(m));
  ok('Add task saves the supplier as an ID and the order date',/supplier_id:\$\("#tsu"\)\.value\|\|null,order_date:\$\("#tod"\)\.value\|\|null/.test(t));
  ok('Log order pre-fills supplier and order date from the task',/if\(t\.supplier_id\)\$\("#su"\)\.value=t\.supplier_id;if\(t\.order_date\)\$\("#od"\)\.value=t\.order_date/.test(l))});
+await T('line checks run on Add line',async()=>{const l=fs.readFileSync(root+'log.html','utf8');
+ ok('Add line is async so the confirmation can wait for the answer',/\$\("#al"\)\.onclick=async\(\)=>/.test(l));
+ ok('a negative cost is refused in words, naming the field',/cannot be negative\. Enter 0 or more\./.test(l)&&/"Unit duty\/tax"/.test(l));
+ ok('a quantity over 150 and a unit price under 1 on a quantity over 1 ask before adding',/qn>150&&!\(await ask/.test(l)&&/qn>1&&pn<1/.test(l)&&/ok:"Add line"/.test(l))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

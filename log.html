@@ -66,10 +66,16 @@ function logPage(){
     document.querySelectorAll(".del").forEach(b=>b.onclick=async()=>{if(await ask("Are you sure you want to remove this line?","",{ok:"Remove"})){S.lines.splice(+b.dataset.i,1);show()}})};
   // Add-line checks: a SKU must be chosen, quantity and price present, and the same SKU cannot appear twice
   // (the database enforces unique order_id + sku_id; this gives a readable message first).
-  $("#al").onclick=()=>{
+  $("#al").onclick=async()=>{
     if($("#sk").value==="__new"||!$("#sk").value)return msg("Choose a SKU, or add the new one first.",1);
     if(!(v("#q")>0)||$("#p").value==="")return msg("Enter a quantity and a unit price.",1);
     if(S.lines.some(l=>l.sku_id==$("#sk").value))return msg("That SKU is already on this order.",1);
+    // Line checks (Dec 15 2026): costs cannot be negative (zero is fine), and a big or very cheap line asks first. Confirm only; nothing is blocked.
+    const neg=[["#p","Unit price"],["#fr","Unit freight"],["#du","Unit duty/tax"],["#ot","Unit other"]].find(([i])=>$(i).value!==""&&+$(i).value<0);
+    if(neg)return msg(neg[1]+" cannot be negative. Enter 0 or more.",1);
+    const qn=v("#q"),pn=v("#p");
+    if(qn>150&&!(await ask("You are ordering "+qn+" units. Add this line?","",{ok:"Add line"})))return;
+    if(qn>1&&pn<1&&!(qn>150)&&!(await ask("The unit price is "+$("#p").value+" for "+qn+" units. Add this line?","",{ok:"Add line"})))return;
     S.lines.push({sku_id:+$("#sk").value,quantity_ordered:v("#q"),unit_price:v("#p"),unit_freight:v("#fr"),unit_duty:v("#du"),unit_other:v("#ot")});
     $("#q").value="";$("#p").value="";calc();show();
   };
