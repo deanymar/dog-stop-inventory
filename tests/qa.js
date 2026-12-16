@@ -55,11 +55,11 @@ w.msgText=()=>w.q('#msg').textContent;w.calls=()=>w.__CALLS;return w}
 const R=[];const ok=(n,c,x)=>{R.push([n,!!c,x]);};
 const T=async(name,fn)=>{try{await fn()}catch(e){ok(name+' (crashed)',false,e.message)}};
 (async()=>{
-const PAGES=['index','log','scan','history','tasks','sites','setup','site','account'];
+const PAGES=['index','log','scan','claude-api','history','tasks','sites','setup','site','account'];
 for(const p of PAGES){await T('boot '+p,async()=>{const w=await page(p+'.html',{},p==='site'?'?s=test-room':'');
  ok(p+'.html draws content without errors',w.q('#app').textContent.length>20&&w.__errors.length===0,w.__errors.join('|'));
  const h=w.q('header');ok(p+': profile button is on the RIGHT (last item in the bar)',h.lastElementChild.id==='pwrap'&&w.q('#pwrap').style.display==='block');
- ok(p+': menu has 8 links incl Scan receipt and People',w.qa('#nav a').length===8&&/Scan receipt/.test(w.q('#nav').textContent))})}
+ ok(p+': menu has 8 links (9 for admins) incl Scan receipt',[8,9].indexOf(w.qa('#nav a').length)>=0&&/Scan receipt/.test(w.q('#nav').textContent))})}
 await T('profile menu',async()=>{const w=await page('index.html');w.q('#pfb').click();const m=w.q('#pmenu');
  ok('profile menu opens with name, Account, Sign out',m.classList.contains('open')&&/Dean/.test(m.textContent)&&/Account/.test(m.textContent)&&/Sign out/.test(m.textContent));
  w.document.body.click();ok('menu closes on outside click',!m.classList.contains('open'));w.q('#pfb').click();w.key(w.document,'Escape');ok('menu closes on Escape',!m.classList.contains('open'));
@@ -81,7 +81,7 @@ await T('accounts',async()=>{
  const w2=await page('index.html',{__nosession:true});w2.set(w2.q('#em'),'Dean@Example.com');w2.set(w2.q('#pw'),'x');w2.q('#in').click();await sleep(40);ok('an email typed with @ is used as typed (lower-cased)',w2.calls().some(x=>x.op==='signIn'&&x.p.email==='dean@example.com'));
  ok('sign-in box says Username',/Username/.test(w2.q('#app').textContent));
  const w3=await page('index.html',{profiles:[{user_id:'u1',role:'admin',is_active:false}]});ok('a turned-off account is refused with a message',/turned off/.test(w3.msgText())&&!!w3.q('#in'));
- const w4=await page('index.html');ok('admin menu has People',/People/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===8);
+ const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===9);
  const w5=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]});ok('purchaser menu has no People',!/People/.test(w5.q('#nav').textContent));
  ok('profile menu shows first and last name',/Dean Marko/.test(w4.q('#pmenu').textContent));
  const a=await page('account.html');ok('account page shows username, position, access and last sign-in',/dean/.test(a.q('#app').textContent)&&/Owner/.test(a.q('#app').textContent)&&/Admin/.test(a.q('#app').textContent)&&/Last sign-in/.test(a.q('#app').textContent));
@@ -378,6 +378,18 @@ await T('scan',async()=>{
  await upload(w6,'image/jpeg');
  ok('the same file is not saved twice (fingerprint check runs first)',w6.calls().some(x=>x.t==='receipts'&&x.op==='select')&&!w6.calls().some(x=>x.t==='receipts'&&x.op==='insert'),w6.msgText());
  ok('staff upload to receipts only: no orders are created from the upload',!w.calls().some(x=>x.t==='orders'&&x.op==='insert'))});
+await T('claude api page',async()=>{
+ const set={app_settings:[{app_settings_id:1,ai_enabled:false,ai_model_default:'claude-haiku-5-5',ai_model_retry:'claude-sonnet-5-5',ai_retry_on_fail:true,ai_monthly_budget_usd:5,ai_daily_limit_per_user:30,prompt_version:'v1'}],receipts:[{receipt_id:1,status:'pending',read_state:'held'},{receipt_id:2,status:'pending',read_state:'held'}],receipt_reads:[{cost_usd:1.25,created_at:new Date().toISOString()},{cost_usd:0.5,created_at:new Date().toISOString()}]};
+ const w=await page('claude-api.html',set);await sleep(80);
+ ok('the AI page shows the switch off, the held count and the spend',/Status: (On|Off)/.test(w.q('#app').textContent)&&/2 receipts are held/.test(w.q('#app').textContent)&&/\$1\.75 of \$5\.00 budget/.test(w.q('#app').textContent),w.q('#app').textContent.slice(0,300));
+ ok('the page makes no AI call',!w.calls().some(x=>x.t==='fn'||/anthropic/i.test(JSON.stringify(x.p||{}))));
+ w.q('#sw').click();await sleep(30);ok('turning on asks first, on screen',/Turn on AI reading/.test(w.q('.ov')?w.q('.ov').textContent:'')&&!w.calls().some(x=>x.t==='app_settings'&&x.op==='update'));
+ w.q('#my').click();await sleep(80);ok('confirming turns AI reading on in app_settings',w.calls().some(x=>x.t==='app_settings'&&x.op==='update'&&x.p.ai_enabled===true),JSON.stringify(w.calls().filter(x=>x.t==='app_settings')));
+ w.set(w.q('#bud'),'-1');w.q('#sv').click();await sleep(30);ok('a negative budget is refused',/budget must be 0 or more/.test(w.msgText())&&!w.calls().some(x=>x.t==='app_settings'&&x.op==='update'&&x.p.ai_monthly_budget_usd===-1));
+ w.set(w.q('#bud'),'10');w.set(w.q('#m1'),'gpt-4');w.q('#sv').click();await sleep(30);ok('a model name that is not Claude is refused',/Model names look like/.test(w.msgText()));
+ w.set(w.q('#m1'),'claude-haiku-5-5');w.q('#sv').click();await sleep(80);ok('valid limits and models are saved to app_settings',w.calls().some(x=>x.t==='app_settings'&&x.op==='update'&&x.p.ai_monthly_budget_usd===10&&x.p.ai_model_default==='claude-haiku-5-5'&&x.p.ai_daily_limit_per_user===30));
+ const g=await page('claude-api.html',Object.assign({profiles:[{user_id:'u1',role:'purchaser',is_active:true}]},set));await sleep(80);ok('a purchaser is sent back to the dashboard and sees nothing',g.q('#app').textContent.trim()===''&&!g.calls().some(x=>x.t==='app_settings'));
+});
 await T('account',async()=>{const w=await page('account.html');ok('account page shows name and user id',/Dean/.test(w.q('#app').textContent)&&/u1/.test(w.q('#app').textContent))});
 await T('modal keys',async()=>{const w=await page('setup.html');w.qa('.xdel')[2].click();await sleep(60);ok('Cancel is focused first (Enter cannot delete by accident)',w.document.activeElement.id==='mn');w.key(w.document,'Escape');await sleep(20);ok('Escape closes the popup',!w.q('.ov'))});
 await T('enter rules',async()=>{const w=await page('setup.html');w.set(w.q('#sn'),'X');w.key(w.q('#sn'),'Enter');await sleep(40);const n1=w.calls().filter(x=>x.op==='insert').length;

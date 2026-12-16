@@ -418,8 +418,9 @@ async function start(page,fn){
   S.me={id:session.user.id,name:full||(p&&p.display_name?p.display_name.trim():""),username:(p&&p.username)||"",p:p||{}};
   const staff=role==="site_staff";
   if(staff&&!["sites","site","account"].includes(page))return location.replace("sites.html");
-  if(page==="people"&&role!=="admin")return location.replace("index.html");   /* People is admin only (the database enforces it too) */
-  $("#nav").innerHTML=(staff?[["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")?"on":""}">${x[1]}</a>`).join("");
+  if(page==="people"&&role!=="admin")return location.replace("index.html");
+  if(page==="claude-api"&&role!=="admin")return location.replace("index.html");   /* Claude API page is admin only (the database enforces it too) */   /* People is admin only (the database enforces it too) */
+  $("#nav").innerHTML=(staff?[["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"],["claude-api","Claude API"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")?"on":""}">${x[1]}</a>`).join("");
   $("#badge").style.display=staff?"none":"";
   $("#pmenu").innerHTML=`<div class="pn">${H(S.me.name||S.me.id)}</div><a href="account.html">Account</a><a href="#" id="out">Sign out</a>`;
   $("#pwrap").style.display="block";
