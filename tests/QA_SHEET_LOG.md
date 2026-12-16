@@ -164,8 +164,8 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL. "Claude checks" =
 | E4 | `logqa-001` saved next to `LOGQA-001` for the same supplier | Order numbers compared as exact text | Migration 015 and capitals on save (this PR, D57) | Pending: re-run after merge |
 | G6 | Purchaser sees "+ Add new SKU…" and is refused | Database lets only admins add SKUs; the page offers it to everyone | Hidden for non-admins on Log order, Scan receipt and Setup (PR #27, D60) | Pending: re-test after merge |
 | H1 | 54-character order number wraps and makes its row taller | Table cells wrap; no cut-off | Single-line cut-off, full number on hover and when opened; cap order numbers at 8 characters | Pending |
-| H2 | Order dated 15 Dec 2027 saved | Calendar has no upper limit | Cap calendar at today, grey out future dates | Pending |
-| H3 | Empty order date shows the raw database text "invalid input syntax for type date" | No check on the page | Always default to today; readable message if bypassed | Pending |
+| H2 | Order dated 15 Dec 2027 saved | Calendar has no upper limit | Cap calendar at today, grey out future dates (PR #28, D61) | Pending: re-test after merge |
+| H3 | Empty order date shows the raw database text "invalid input syntax for type date" | No check on the page | Always default to today; readable message if bypassed (PR #28, D61) | Pending: re-test after merge |
 | I4 | Old task pre-fills the form after leaving, going back, or signing out and in | Task kept in session storage until an order is saved | Cleared as soon as Log order reads it (PR #25, D58) | Pending: re-test after merge |
 
 ## Round 1 result
