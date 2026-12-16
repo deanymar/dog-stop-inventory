@@ -160,7 +160,7 @@ Result column: PASS / FAIL / SKIP, with a short note for FAIL. "Claude checks" =
 ## Failed tests (fill in during the run; fixed at the end)
 | ID | What Dean saw | Cause | Fix | Re-test |
 |---|---|---|---|---|
-| B4 | Preview $10.00 (3.335 x 3); database will store $10.01 | Browser decimal maths vs exact numeric in database | Compute the preview the same way the database rounds | Pending |
+| B4 | Preview $10.00 (3.335 x 3); database will store $10.01 | Browser decimal maths vs exact numeric in database | Preview uses exact decimal maths, half up (PR #26, D59) | Pending: re-test after merge |
 | E4 | `logqa-001` saved next to `LOGQA-001` for the same supplier | Order numbers compared as exact text | Migration 015 and capitals on save (this PR, D57) | Pending: re-run after merge |
 | G6 | Purchaser sees "+ Add new SKU…" and is refused | Database lets only admins add SKUs; the page offers it to everyone | Hide the option for purchasers (page only) | Pending |
 | H1 | 54-character order number wraps and makes its row taller | Table cells wrap; no cut-off | Single-line cut-off, full number on hover and when opened; cap order numbers at 8 characters | Pending |

@@ -61,7 +61,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Colours, layout, print rules | `style.css` (`:root` variables first) |
 | Alert logic | **Database view `v_lead_time_alerts`** (not in the browser); displayed by `index.html` `draw()` |
 | Stock on hand | `site.html` `sitePage()` (computed in the browser) |
-| Cost calculation | Database generated columns on `order_lines` (`landed_unit_cost`, `line_spend`); previews in `log.html` and `scan.html` |
+| Cost calculation | Database generated columns on `order_lines` (`landed_unit_cost`, `line_spend`); previews in `log.html` (exact decimal helpers `dec`, `two`, `calc`, D59) and `scan.html` |
 
 ## 3. Which page touches which table
 
