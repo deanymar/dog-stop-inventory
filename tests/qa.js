@@ -469,5 +469,8 @@ await T('business timezone files',async()=>{const m=fs.readFileSync(root+'supaba
 await T('order number case rule',async()=>{const l=fs.readFileSync(root+'log.html','utf8'),m=fs.readFileSync(root+'supabase/migrations/015_order_number_case_unique.sql','utf8');
  ok('log.html saves the order number in capitals with the ends trimmed',/value\.trim\(\)\.toUpperCase\(\)/.test(l));
  ok('migration 015 adds a unique rule on the uppercase order number per supplier',/create unique index if not exists orders_number_upper_supplier_uq on public\.orders \(upper\(btrim\(order_number\)\), supplier_id\)/.test(m))});
+await T('task hand-off is cleared on open',async()=>{const l=fs.readFileSync(root+'log.html','utf8');
+ ok('log.html removes the handed-over task from sessionStorage as soon as it reads it',/sessionStorage\.removeItem\("task"\);const t=S\.task/.test(l));
+ ok('the stored task is read only in logPage, once per load',(l.match(/getItem\("task"\)/g)||[]).length===1)});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

@@ -85,7 +85,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 
 **Save an order (`log.html`).** Validate -> disable Save -> insert `orders` (`order_number`, `supplier_id`, `site_id`, `order_date`) -> insert `order_lines` (if this fails, delete the order) -> if it came from a task: update `pending_tasks` to done, clear `sessionStorage "task"` -> stay on page (or go to `tasks.html` if started from a task).
 
-**Task -> order.** `tasks.html` stores the task JSON in `sessionStorage.task` and opens `log.html`; `logPage()` reads it back. (Pages cannot share JavaScript variables.)
+**Task -> order.** `tasks.html` stores the task JSON in `sessionStorage.task` and opens `log.html`; `logPage()` reads it back and removes it at once (D58). (Pages cannot share JavaScript variables.)
 
 **Delete anything.** Trash button (`class xdel`, data-k/i/n/x) -> `bindDel()` -> `USE[k]` counts what uses it -> in use: info popup and stop (SITES instead offer "Delete site and its data", which runs `cascadeSite()`) -> otherwise `ask()` -> delete (orders: deliveries, lines, then order) -> `D()` checks a row really went -> green bar -> `refresh()`.
 
