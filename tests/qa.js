@@ -476,5 +476,9 @@ await T('log preview rounds like the database',async()=>{const w=await page('log
  ok('3.335 x 3 shows $10.01 in the line total, as the database stores it',w.q('#lt').textContent==='$10.01',w.q('#lt').textContent);
  ok('landed cost 3.335 shows $3.34 (half up)',w.q('#lc').textContent==='$3.34',w.q('#lc').textContent);
  w.set(w.q('#p'),'');w.set(w.q('#q'),'');ok('blank boxes show $0.00, no NaN',w.q('#lt').textContent==='$0.00'&&!/NaN/.test(w.q('#lc').textContent),w.q('#lt').textContent)});
+await T('add-SKU options hidden from non-admins',async()=>{const l=fs.readFileSync(root+'log.html','utf8'),st=fs.readFileSync(root+'setup.html','utf8'),sc=fs.readFileSync(root+'scan.html','utf8');
+ ok('Log order drops the add-new SKU option for non-admins',/label==="SKU"&&role!=="admin"/.test(l));
+ ok('Setup shows the SKU add form only to admins',/role==="admin"\?"":'<p class="m">Only an admin can add a SKU/.test(st)&&/style="\$\{role==="admin"\?"":"display:none"\}"><button class="pri" id="ka"/.test(st));
+ ok('Scan receipt offers + New SKU to admins only',/role==="admin"\?'<option value="__new">\+ New SKU<\/option>'/.test(sc))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

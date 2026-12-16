@@ -37,7 +37,7 @@ function logPage(){
   <p>Landed unit cost <b id="lc">$0.00</b> &nbsp; Line total <b id="lt">$0.00</b></p><button id="al">Add line</button><div id="ll" style="margin-top:10px"></div></div><button class="pri" id="sv">Save order</button>`;
   // rs() fills a dropdown and appends "+ Add new ...". Choosing it reveals a small form (sw() toggles).
   // WHY [P3]: first-time orders need a new SKU or supplier; leaving the page to create one lost the form.
-  const rs=(id,arr,v,l,label,keep)=>{const el=$(id);el.innerHTML=opt(arr,v,l)+`<option value="__new">+ Add new ${label}…</option>`;if(keep)el.value=keep};
+  const rs=(id,arr,v,l,label,keep)=>{const el=$(id);el.innerHTML=opt(arr,v,l)+(label==="SKU"&&role!=="admin"?"":`<option value="__new">+ Add new ${label}…</option>`);if(keep)el.value=keep};
   const sw=()=>{$("#ns").style.display=$("#su").value==="__new"?"grid":"none";$("#nk").style.display=$("#sk").value==="__new"?"grid":"none"};
   const skl=k=>k.sku_code+" "+k.description;
   rs("#su",S.sup,"supplier_id","name","supplier");rs("#sk",S.skus,"sku_id",skl,"SKU");
