@@ -1,0 +1,85 @@
+<!doctype html>
+<!--
+  WHAT: claude-api.html = CLAUDE API (admin only). The AI receipt reader's switch, its limits and its spend, in one place.
+  WHY:  Dean (Dec 16 2026) asked for the AI controls on their own page. Nothing here calls the AI. The switch and limits are stored
+        in app_settings and the reader (Phase 3, an Edge Function) will read them. The API key is never on this page or in the repo;
+        it is a Supabase secret.
+  SOURCE: docs/receipt-ai/PLAN.md sections 5.1, 6 and 9 (Phase 5 prepared early). Columns from migration 017 [P7, Dec 2026].
+  Reads: app_settings (AI columns), receipts (held count), receipt_reads (spend this month).
+  Writes: app_settings (AI columns only), through the admin rule in the database.
+  Loads: supabase-js (CDN), config.js, app.js, then the script below. Read README.md first and CODE_MAP.md to find any function.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude API · Order Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="msg"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+const MODEL_RE=/^claude-[a-z0-9.-]+$/;
+let AI=null;
+
+/* Read the one app_settings row. */
+async function loadAi(){
+  const {data,error}=await sb.from("app_settings").select("app_settings_id,ai_enabled,ai_model_default,ai_model_retry,ai_retry_on_fail,ai_monthly_budget_usd,ai_daily_limit_per_user,prompt_version").limit(1);
+  if(error||!data||!data.length)return null;
+  return data[0];
+}
+
+async function claudePage(){
+  AI=await loadAi();
+  if(!AI){$("#app").innerHTML=I("The AI settings could not be read. Check that migration 017 is applied in Supabase.");return}
+  const from=new Date();from.setDate(1);from.setHours(0,0,0,0);
+  const [held,spend]=await Promise.all([
+    sb.from("receipts").select("receipt_id",{count:"exact",head:true}).eq("status","pending").eq("read_state","held"),
+    sb.from("receipt_reads").select("cost_usd").gte("created_at",from.toISOString())]);
+  const waiting=held.error?"unknown":(held.count||0);
+  const cost=spend.error?null:(spend.data||[]).reduce((a,r)=>a+(+r.cost_usd||0),0);
+  const budget=+AI.ai_monthly_budget_usd||0;
+  const on=!!AI.ai_enabled;
+  $("#app").innerHTML=I("Settings for reading receipts with Claude. Nothing is sent to Claude while the switch is off.")+
+  `<div class="card"><h2>AI reading</h2><p>Status: <strong>${on?"On":"Off"}</strong>. ${on?"New receipts are read as they arrive.":"Receipts wait as held until you turn it on."}</p>
+   <p><button class="${on?"":"pri"}" id="sw">${on?"Turn off AI reading":"Turn on AI reading"}</button></p></div>
+   <div class="card"><h2>Waiting to be read</h2><p>${waiting===1?"1 receipt is":waiting+" receipts are"} held. ${on?"The reader will pick them up once it is built (Phase 3).":"They will be read when the switch is on and the reader is built (Phase 3)."}</p></div>
+   <div class="card"><h2>Spend this month</h2><p>${cost===null?"Could not be read.":"$"+cost.toFixed(2)+" of $"+budget.toFixed(2)+" budget"}</p><p class="m">Counted from logged reads. Reads start with Phase 3, so this shows $0.00 until then.</p></div>
+   <div class="card"><h2>Limits and models</h2><div class="g">
+     <label>Monthly budget (USD)<input type="number" step="0.01" min="0" id="bud" value="${budget}"></label>
+     <label>Scans per person per day<input type="number" step="1" min="0" id="lim" value="${+AI.ai_daily_limit_per_user||0}"></label>
+     <label>Default model<input id="m1" value="${H(AI.ai_model_default)}"></label>
+     <label>Retry model<input id="m2" value="${H(AI.ai_model_retry)}"></label>
+     <label class="rd"><input type="checkbox" id="rt" ${AI.ai_retry_on_fail?"checked":""}> Retry with the stronger model when the checks fail</label>
+     <label>Prompt version<input value="${H(AI.prompt_version)}" disabled></label></div>
+     <p class="m">Model names look like claude-haiku-5-5. The prompt version changes only through a reviewed release.</p>
+     <p><button class="pri" id="sv">Save settings</button></p></div>`;
+  $("#sw").onclick=()=>setSwitch(!on);
+  $("#sv").onclick=saveSettings;
+}
+
+/* The switch asks first. Turning it on does not read anything by itself. */
+async function setSwitch(turnOn){
+  const yes=await ask(turnOn?"Turn on AI reading?":"Turn off AI reading?",turnOn?"Receipts waiting now will be read once the reader is built. Each read costs money.":"Receipts will wait as held. Nothing is sent to Claude until you turn it on again.",{safe:turnOn,ok:turnOn?"Turn on":"Turn off"});
+  if(!yes)return;
+  if(await W(sb.from("app_settings").update({ai_enabled:turnOn}).eq("app_settings_id",AI.app_settings_id))){msg(turnOn?"AI reading is on.":"AI reading is off.");claudePage()}
+}
+
+/* Save the limits and models. Each value is checked here, and the database checks them again. */
+async function saveSettings(){
+  const b=+$("#bud").value,l=+$("#lim").value,m1=$("#m1").value.trim(),m2=$("#m2").value.trim();
+  if(!(b>=0))return msg("The monthly budget must be 0 or more.",1);
+  if(!(Number.isInteger(l)&&l>=0))return msg("The scans per person must be a whole number, 0 or more.",1);
+  if(!MODEL_RE.test(m1)||!MODEL_RE.test(m2))return msg("Model names look like claude-haiku-5-5.",1);
+  if(await W(sb.from("app_settings").update({ai_monthly_budget_usd:b,ai_daily_limit_per_user:l,ai_model_default:m1,ai_model_retry:m2,ai_retry_on_fail:$("#rt").checked}).eq("app_settings_id",AI.app_settings_id))){msg("Settings saved.");claudePage()}
+}
+
+/* Boot the page. Only admins see it; the database rules enforce the same. */
+start("claude-api",claudePage);
+</script>
+</body>
+</html>
