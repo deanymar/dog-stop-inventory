@@ -1,5 +1,6 @@
 /*
  * FILE: supabase/functions/read-receipt/index.ts   (Supabase Edge Function "read-receipt")
+ * [Dec 16 2026] Lookup errors now return the database message (no file, key or reply content) so a failure can be seen.
  * WHAT: reads ONE held receipt with Claude and returns the order form it found. Nothing is saved to orders here: the page shows the
  *       form to a person, who checks it and saves. Each call is logged in receipt_reads with the real token counts and cost.
  * WHY:  docs/receipt-ai/PLAN.md section 5 and 9, Phase 3. The model does ONE narrow job: copy what is printed into the record_receipt form.
@@ -203,7 +204,8 @@ Deno.serve(async (req: Request) => {
     if (!st.ai_enabled) return json(409, { error: "AI reading is off. Turn it on in Claude API settings." });
 
     // 5: the receipt is waiting and its file is allowed
-    const { data: rc } = await admin.from("receipts").select("receipt_id,status,read_state,storage_path_original,mime_type,sender").eq("receipt_id", receiptId).maybeSingle();
+    const { data: rc, error: rcErr } = await admin.from("receipts").select("receipt_id,status,read_state,storage_path_original,mime_type,sender").eq("receipt_id", receiptId).maybeSingle();
+    if (rcErr) { console.error("receipt lookup failed: " + rcErr.message); return json(500, { error: "The receipt lookup failed: " + rcErr.message }); }
     if (!rc) return json(404, { error: "That receipt was not found." });
     if (rc.status !== "pending") return json(409, { error: "That receipt is no longer waiting." });
     const mime = MEDIA[rc.mime_type as string];
