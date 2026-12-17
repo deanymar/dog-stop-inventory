@@ -380,6 +380,14 @@ await T('site page',async()=>{const w=await page('site.html',{},'?s=test-room');
  w3.set(w3.q('.v-d'),'2026-01-12');w3.set(w3.q('.v-q'),'90');w3.key(w3.q('.v-q'),'Enter');await sleep(60);ok('Enter saves the delivery edit',w3.calls().some(x=>x.t==='inventory_records'&&x.op==='update'&&x.p.quantity_received===90)&&/Delivery updated/.test(w3.msgText()),w3.msgText());
  const w4=await page('site.html',{},'?s=nope');ok('unknown site code shows Site not found',/Site not found/.test(w4.q('#app').textContent));
  const w5=await page('site.html',{},'?s=test-room');w5.q('.xdel').click();await sleep(60);ok('deleting a delivery asks on screen',/delete the delivery/.test(w5.q('.ov').textContent),w5.q('.ov')&&w5.q('.ov').textContent)});
+await T('scan: Enter details opens, and pressing it again closes',async()=>{
+ const d={receipts:[{receipt_id:9,created_at:'2026-12-16T12:00:00Z',input_type:'png',status:'pending',read_state:'held',storage_path_original:'2026/12/q.png'}]};
+ const w=await page('scan.html',d);await sleep(40);
+ w.q('[data-r="9"]').click();await sleep(120);
+ ok('the first press opens the details',!!w.q('.r-d'));
+ w.q('[data-r="9"]').click();await sleep(120);
+ ok('the second press closes them',!w.q('.r-d')&&w.q('#rv').innerHTML==='');
+});
 await T('scan: drag and drop uploads the same way as the picker',async()=>{
  const w=await page('scan.html');await sleep(60);
  const dz=w.q('#drop');ok('the drop box is on the page',!!dz);
