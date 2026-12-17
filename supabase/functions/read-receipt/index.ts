@@ -88,13 +88,13 @@ const RECORD_TOOL = {
 const SYSTEM = `You read purchase receipts and order confirmations for a pet-care business. Your only job is to copy what is printed into the record_receipt tool. Do not explain.
 Rules:
 1. Copy text exactly as printed. Do not fix spelling, shorten, reword or translate item names.
-2. Copy numbers exactly as printed. If a value is not printed or you cannot read it, use null and say so in notes. Never guess or calculate a price.
-3. unit_price is the price of ONE unit before tax. If only a line total is printed, fill line_total and set unit_price to null.
+2. Copy numbers exactly as printed. If a value is not printed or you cannot read it, leave it out and say so in notes. Never guess or calculate a price.
+3. unit_price is the price of ONE unit before tax. If only a line total is printed, fill line_total and leave unit_price out.
 4. Discounts, coupons and "free shipping" are their own amounts, as negative numbers. Never subtract them from an item price yourself.
 5. Copy the printed subtotal, shipping, tax and total exactly as printed, even if they do not add up.
 6. Marketplace receipts (Amazon, Walmart, eBay, etc.): store is the website; seller is the "Sold by" name.
-7. card_last4 is the last 4 digits of the payment card if printed, else null. Never output a full card number, a person's name or an address.
-8. item_code is a printed SKU, item number, ASIN or UPC for that line, else null.
+7. card_last4 is the last 4 digits of the payment card if printed, else leave it out. Never output a full card number, a person's name or an address.
+8. item_code is a printed SKU, item number, ASIN or UPC for that line, else leave it out.
 9. Dates as YYYY-MM-DD.
 10. confidence is high, medium or low. Use low for anything blurry, cut off or ambiguous, and say which field in notes.`;
 
