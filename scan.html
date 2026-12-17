@@ -138,7 +138,7 @@ async function review(rid){
      <label>Quantity<input type="number" step="any" min="0" class="r-q" value="1"></label>
      <label>Unit price<input type="number" step="any" min="0" class="r-p"></label></div>
      <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label></div></div>`;
-  $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Read the receipt <span class="pill ai" title="This step uses Claude">AI</span></h2><p><button id="rdai">Read with AI</button></p><p class="m" id="rdm">Fills the form below from the receipt. Check every field before you press Save order.</p></div><div class="card"><h2>Order details</h2><div class="g">
+  $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Read the receipt</h2><p><button id="rdai">Read with AI</button></p><p class="m" id="rdm">Fills the form below from the receipt. Check every field before you press Save order.</p></div><div class="card"><h2>Order details</h2><div class="g">
     <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
     <label id="snl" style="display:none">New supplier name<input id="sn"></label>
     <p class="m" id="snh" style="display:none;color:var(--w)"></p>
