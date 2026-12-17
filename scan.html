@@ -155,19 +155,21 @@ async function review(rid){
     const showNew=()=>{n.style.display=s.value==="__new"?"grid":"none"};
     const apply=()=>{if(s.dataset.touched)return;const desc=d.value.trim(),cd=code.value.trim();if(!desc&&!cd){hint.textContent="";return}
       const sid=$("#sup").value;const m=pick(desc,cd,sid&&sid!=="__new"?sid:null);
-      const sg=m.sugg||[];c._sugg=sg;
+      const sg=m.sugg||[];c._sugg=sg;c._via=m.k?"learned":"none";c._top=null;
       const jwg=m.k?[]:S.skus.map(k=>({k:k,s:jw(desc,k.description)})).filter(o=>o.s>=.6).sort((a,b)=>b.s-a.s).slice(0,3);
       s.value=m.k?String(m.k.sku_id):(sg.length?"":(role==="admin"?"__new":""));
       if(sg.length||jwg.length){const btn=x=>`<button type="button" class="sgb" data-sku="${H(x.k.sku_id)}">${H(x.k.sku_code)} (${Math.round(x.s*100)}%)</button>`;
         /* default is the spelling match; the word match is used only when the spelling match finds nothing */
-        const show=jwg.length?jwg:sg,how=jwg.length?"spelling":"word";
+        const show=jwg.length?jwg:sg,how=jwg.length?"spelling":"word";c._top=show.length?{id:show[0].k.sku_id,pct:Math.round(show[0].s*100),how:how}:null;
         hint.innerHTML=`<span class="sugg">${H(HINTS.guess)}</span><span class="cands">`+show.map(x=>cand(x.k.sku_code+" "+x.k.description,x.s,how,`data-sku="${H(x.k.sku_id)}"`)).join("")+`</span>`;
-        hint.querySelectorAll(".cand").forEach(b=>b.onclick=()=>{s.value=b.dataset.sku;s.dataset.touched="1";hint.textContent="Picked: "+b.firstChild.textContent;hint.style.color="";showNew()})}
+        hint.querySelectorAll(".cand").forEach(b=>b.onclick=()=>{s.value=b.dataset.sku;c._via="clicked";s.dataset.touched="1";hint.textContent="Picked: "+b.firstChild.textContent;hint.style.color="";showNew()});
+        /* a 100% match is picked for the person; anything lower waits for a click */
+        if(Math.round(show[0].s*100)===100){s.value=String(show[0].k.sku_id);c._via="auto";hint.textContent="Picked: "+show[0].k.sku_code+" "+show[0].k.description+" (100%). Change it if this is wrong.";hint.style.color="";showNew()}}
       else{hint.textContent=m.how==="new"?(role==="admin"?HINTS.new+". A new SKU will be created unless you pick one":HINTS.new+". Pick a SKU"):HINTS[m.how];hint.style.color=m.how==="new"?"var(--w)":""}
       showNew()};
     c._apply=apply;d.onchange=apply;code.onchange=apply;
     /* PLAN 7.2 step 4: before a new SKU is created, offer the similar ones (admin only). Cancel leaves the choice blank. */
-    s.onchange=async()=>{s.dataset.touched="1";hint.textContent="";
+    s.onchange=async()=>{c._via="typed";s.dataset.touched="1";hint.textContent="";
       if(s.value==="__new"&&c._sugg&&c._sugg.length){
         const v=await askChoice("Did you mean an existing SKU?","These look similar to what is on the receipt. Pick one, or create a new SKU anyway.",
           [...c._sugg.map(x=>[String(x.k.sku_id),x.k.sku_code+" "+x.k.description+" ("+Math.round(x.s*100)+"% similar)"]),["__new","Create a new SKU anyway"]],{ph:"Choose…"});
@@ -220,12 +222,14 @@ async function review(rid){
   const supSugg=t=>S.sup.map(x=>({x:x,s:score(t,x.name)})).filter(o=>o.s>=.4).sort((a,b)=>b.s-a.s).slice(0,3);
   const showSupHint=t=>{const jg=supJw(t),h=$("#suph");
     /* default is the spelling match; the word match is used only when the spelling match finds nothing */
-    const sg=jg.length?[]:supSugg(t),show=jg.length?jg:sg,how=jg.length?"spelling":"word";
+    const sg=jg.length?[]:supSugg(t),show=jg.length?jg:sg,how=jg.length?"spelling":"word";$("#sup")._top=show.length?{id:show[0].x.supplier_id,pct:Math.round(show[0].s*100),how:how}:null;
     if(!show.length){h.textContent="";h.style.display="none";return}
     h.innerHTML=`<span class="sugg">Similar supplier saved for the seller on the receipt. Pick one, or choose + New supplier.</span><span class="cands">`+show.map(o=>cand(o.x.name,o.s,how,`data-sup="${H(o.x.supplier_id)}"`)).join("")+`</span>`;
     h.style.display="";
-    h.querySelectorAll(".cand").forEach(b=>b.onclick=()=>{$("#sup").value=b.dataset.sup;h.innerHTML=`<span class="sugg">Picked: ${H(b.firstChild.textContent)}</span>`;sw()})};
-  $("#sup").onchange=async()=>{
+    h.querySelectorAll(".cand").forEach(b=>b.onclick=()=>{$("#sup").value=b.dataset.sup;$("#sup")._via="clicked";h.innerHTML=`<span class="sugg">Picked: ${H(b.firstChild.textContent)}</span>`;sw()});
+    /* a 100% match is picked for the person; anything lower waits for a click */
+    if(Math.round(show[0].s*100)===100){$("#sup").value=String(show[0].x.supplier_id);$("#sup")._via="auto";h.innerHTML=`<span class="sugg">Picked: ${H(show[0].x.name)} (100%). Change it if this is wrong.</span>`;sw()}};
+  $("#sup").onchange=async()=>{$("#sup")._via="typed";
     if($("#sup").value==="__new"){const sg=supSugg(sellerTxt);
       if(sg.length){const v=await askChoice("Did you mean an existing supplier?","These look similar to the seller on the receipt. Pick one, or create a new supplier anyway.",
         [...sg.map(o=>[String(o.x.supplier_id),o.x.name+" ("+Math.round(o.s*100)+"% similar)"]),["__new","Create a new supplier anyway"]],{ph:"Choose…"});
@@ -261,7 +265,7 @@ async function review(rid){
         if(made[nc.toLowerCase()])id=made[nc.toLowerCase()];
         else{const r=await Q(sb.from("skus").insert({sku_code:nc,description:nd,unit_of_measure:"each"}).select().single(),{dup:nc+" already exists. Choose it from the SKU list instead."});if(!r)return fail();S.skus.push(r);id=made[nc.toLowerCase()]=r.sku_id}
       }else id=+v;
-      FIN.push({sku_id:id,desc:desc,code:code});
+      FIN.push({sku_id:id,desc:desc,code:code,via:c._via||"none",top:c._top||null});
       const e=L.find(x=>x.sku_id===id);
       if(e){e.p=(e.q*e.p+q*p)/(e.q+q);e.q+=q}else L.push({sku_id:id,q:q,p:+p});
     }
@@ -288,6 +292,10 @@ async function review(rid){
     /* LEARNING (silent): remember what the receipt called each item, for this supplier. Never blocks saving. */
     try{const am={};FIN.forEach(f=>{[nk(f.desc),f.code&&nk(f.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:+sid,alias:a,sku_id:f.sku_id}})});
       const ar=Object.keys(am).map(k=>am[k]);if(ar.length)await sb.from("item_aliases").upsert(ar,{onConflict:"supplier_id,alias"});}catch(e){}
+    /* MATCH LOG (silent): what was suggested, what was saved and how. Lets Dean see how good the picks are over time. Never blocks saving. */
+    try{const rows=FIN.filter(f=>f.top||f.via!=="none").map(f=>({kind:"sku",receipt_id:rid,suggested_id:f.top?f.top.id:null,suggested_pct:f.top?f.top.pct:null,how:f.top?f.top.how:null,picked_id:f.sku_id,via:f.via,accepted:!!f.top&&f.top.id===f.sku_id}));
+      const sp=$("#sup");if(Number.isFinite(+sid)&&+sid>0&&(sp._top||(sp._via&&sp._via!=="none")))rows.push({kind:"supplier",receipt_id:rid,suggested_id:sp._top?sp._top.id:null,suggested_pct:sp._top?sp._top.pct:null,how:sp._top?sp._top.how:null,picked_id:+sid,via:sp._via||"none",accepted:!!sp._top&&sp._top.id===+sid});
+      if(rows.length)await sb.from("match_picks").insert(rows)}catch(e){}
     logUse("receipt_saved",{supplier_name:sname,items_count:L.length,order_id:o.order_id});
     await loadData();scanPage();
   };

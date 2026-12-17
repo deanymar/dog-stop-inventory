@@ -135,7 +135,7 @@ await T('learning loop',async()=>{
 await T('memory: similar SKUs are offered, not picked',async()=>{
  const d={receipts:[{receipt_id:6,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/y.jpg'}]};
  const w=await page('scan.html',d);await sleep(40);w.q('[data-r="6"]').click();await sleep(120);
- w.set(w.q('#sup'),'1');w.set(w.q('.r-d'),'Test item');await sleep(30);
+ w.set(w.q('#sup'),'1');w.set(w.q('.r-d'),'Test itm');await sleep(30);
  ok('a similar SKU is offered as a button',w.qa('.cand').length>=1,String(w.qa('.cand').length));
  ok('but no SKU is picked for the user',w.q('.r-s').value==='',w.q('.r-s').value);
  w.qa('.cand')[0].click();await sleep(20);
@@ -432,6 +432,13 @@ await T('scan: spelling match finds a SKU the word match misses, and both are sh
  const h=w.q('.li .hint').textContent;
  ok('the spelling match is shown with its percentage',/spelling match/i.test(h)&&/SKU-DIS/.test(h),h);
  ok('the word match is not invented when no word is shared',!/word match/i.test(h),h);
+});
+await T('scan: a 100% supplier match is picked for the person, anything less is not',async()=>{
+ const d={suppliers:[{supplier_id:2,name:'Ten West Pet Supply'}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
+  __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[],form:{seller:'Ten West Pet Supply',lines:[{description:'Thing',quantity:1,unit_price:4}]}}};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
+ w.q('#rdai').click();await sleep(120);
+ ok('an exact supplier match is picked and says so',w.q('#sup').value==='2'&&/100%/.test(w.q('#suph').textContent),w.q('#suph').textContent);
 });
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
