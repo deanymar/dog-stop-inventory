@@ -118,7 +118,9 @@ function runChecks(f: Form): Check[] {
   out.push({ check: "lines", ok: lineBad === 0, detail: lineBad ? `${lineBad} line(s) do not add up or have a bad quantity or price` : "lines add up" });
 
   const sub = num(f.subtotal), disc = num(f.discount_total) ?? 0;
-  const linesSum = lines.reduce((a, l) => a + (num(l.line_total) ?? 0), 0);
+  /* a line with no printed line_total counts as quantity x unit_price (the model leaves line_total out when only the unit price is printed) */
+  const lineAmount = (l: Form) => num(l.line_total) ?? ((num(l.quantity) ?? 0) * (num(l.unit_price) ?? 0));
+  const linesSum = lines.reduce((a, l) => a + lineAmount(l), 0);
   if (sub !== null) out.push({ check: "subtotal", ok: near(linesSum + disc, sub, 0.02), detail: "lines and discounts against the printed subtotal" });
 
   const tot = num(f.total);
