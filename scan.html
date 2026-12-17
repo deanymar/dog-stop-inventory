@@ -113,6 +113,14 @@ async function review(rid){
   const IA=ial.error?[]:(ial.data||[]);
   const words=s=>new Set(lc(s).split(/[^a-z0-9]+/).filter(w=>w.length>2));
   const score=(a,b)=>{const x=words(a),y=words(b);if(!x.size||!y.size)return 0;let n=0;x.forEach(w=>{if(y.has(w))n++});return n/Math.max(x.size,y.size)};
+  /* COMPARE (branch feature/match-compare): Jaro-Winkler, 0 to 1. Catches spelling differences that word matching misses
+     ("Disinfectent" vs "Disinfectant"). Shown next to the word match so the two can be compared; one is removed later. */
+  const jw=(a,b)=>{a=nk(a);b=nk(b);if(!a.length||!b.length)return 0;if(a===b)return 1;
+    const md=Math.max(0,Math.floor(Math.max(a.length,b.length)/2)-1);const am=new Array(a.length).fill(false),bm=new Array(b.length).fill(false);let m=0;
+    for(let i=0;i<a.length;i++){const lo=Math.max(0,i-md),hi=Math.min(i+md+1,b.length);for(let j=lo;j<hi;j++){if(bm[j]||a[i]!==b[j])continue;am[i]=bm[j]=true;m++;break}}
+    if(!m)return 0;let t=0,k=0;for(let i=0;i<a.length;i++){if(!am[i])continue;while(!bm[k])k++;if(a[i]!==b[k])t++;k++}
+    t/=2;const j=(m/a.length+m/b.length+(m-t)/m)/3;let p=0;while(p<4&&a[p]===b[p])p++;return j+p*0.1*(1-j)};
+  const supJw=t=>S.sup.map(x=>({x:x,s:jw(t,x.name)})).filter(o=>o.s>=.6).sort((a,b)=>b.s-a.s).slice(0,3);
   /* PLAN 7.2 step 3: up to 3 similar SKUs, best first. They are shown for the user to pick; none is chosen for them. */
   const topSkus=(desc,code)=>{const out=[];S.skus.forEach(k=>{const s=code&&lc(k.sku_code)===lc(code)?1:score(desc,k.description);if(s>=.4)out.push({k:k,s:s})});return out.sort((a,b)=>b.s-a.s).slice(0,3)};
   const pick=(desc,code,sid)=>{const keys=[code&&nk(code),nk(desc)].filter(Boolean);
@@ -146,8 +154,10 @@ async function review(rid){
     const apply=()=>{if(s.dataset.touched)return;const desc=d.value.trim(),cd=code.value.trim();if(!desc&&!cd){hint.textContent="";return}
       const sid=$("#sup").value;const m=pick(desc,cd,sid&&sid!=="__new"?sid:null);
       const sg=m.sugg||[];c._sugg=sg;
+      const jwg=m.k?[]:S.skus.map(k=>({k:k,s:jw(desc,k.description)})).filter(o=>o.s>=.6).sort((a,b)=>b.s-a.s).slice(0,3);
       s.value=m.k?String(m.k.sku_id):(sg.length?"":(role==="admin"?"__new":""));
-      if(sg.length){hint.innerHTML=H(HINTS.guess)+": "+sg.map(x=>`<button type="button" class="sgb" data-sku="${H(x.k.sku_id)}">${H(x.k.sku_code)} (${Math.round(x.s*100)}%)</button>`).join(" ");
+      if(sg.length||jwg.length){const btn=x=>`<button type="button" class="sgb" data-sku="${H(x.k.sku_id)}">${H(x.k.sku_code)} (${Math.round(x.s*100)}%)</button>`;
+        hint.innerHTML=(sg.length?H(HINTS.guess)+" (word match): "+sg.map(btn).join(" "):"")+(jwg.length?(sg.length?" · ":"")+"Spelling match: "+jwg.map(btn).join(" "):"");
         hint.querySelectorAll(".sgb").forEach(b=>b.onclick=()=>{s.value=b.dataset.sku;s.dataset.touched="1";hint.textContent="Picked by you";hint.style.color="";showNew()});hint.style.color="var(--w)"}
       else{hint.textContent=m.how==="new"?(role==="admin"?HINTS.new+". A new SKU will be created unless you pick one":HINTS.new+". Pick a SKU"):HINTS[m.how];hint.style.color=m.how==="new"?"var(--w)":""}
       showNew()};
@@ -204,9 +214,10 @@ async function review(rid){
      for the person), and choosing + New supplier asks first when a similar one exists. */
   let sellerTxt="";
   const supSugg=t=>S.sup.map(x=>({x:x,s:score(t,x.name)})).filter(o=>o.s>=.4).sort((a,b)=>b.s-a.s).slice(0,3);
-  const showSupHint=t=>{const sg=supSugg(t),h=$("#suph");
-    if(!sg.length){h.textContent="";h.style.display="none";return}
-    h.innerHTML="Similar supplier saved for the seller on the receipt: "+sg.map(o=>`<button type="button" class="sgb" data-sup="${H(o.x.supplier_id)}">${H(o.x.name)} (${Math.round(o.s*100)}%)</button>`).join(" ")+". Pick one, or choose + New supplier.";
+  const showSupHint=t=>{const sg=supSugg(t),jg=supJw(t),h=$("#suph");
+    if(!sg.length&&!jg.length){h.textContent="";h.style.display="none";return}
+    const btn=o=>`<button type="button" class="sgb" data-sup="${H(o.x.supplier_id)}">${H(o.x.name)} (${Math.round(o.s*100)}%)</button>`;
+    h.innerHTML="Similar supplier saved for the seller on the receipt: "+(sg.length?"word match "+sg.map(btn).join(" "):"")+(jg.length?(sg.length?" · ":"")+"spelling match "+jg.map(btn).join(" "):"")+". Pick one, or choose + New supplier.";
     h.style.display="";
     h.querySelectorAll(".sgb").forEach(b=>b.onclick=()=>{$("#sup").value=b.dataset.sup;h.textContent="Picked by you";h.style.color="";sw()})};
   $("#sup").onchange=async()=>{
