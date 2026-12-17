@@ -129,6 +129,7 @@ async function review(rid){
      <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label></div></div>`;
   $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Read the receipt</h2><p><button id="rdai">Read with AI</button></p><p class="m" id="rdm">Fills the form below from the receipt. Check every field before you press Save order.</p></div><div class="card"><h2>Order details</h2><div class="g">
     <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
+    <p class="m" id="suph" style="display:none;color:var(--w)"></p>
     <label id="snl" style="display:none">New supplier name<input id="sn"></label>
     <p class="m" id="snh" style="display:none;color:var(--w)"></p>
     <label>Order number (from supplier)<input id="on2"></label>
@@ -189,6 +190,8 @@ async function review(rid){
       if((p===null||p===undefined)&&l.line_total!=null&&+l.quantity>0)p=Math.round(l.line_total/l.quantity*10000)/10000;
       if(p!==null&&p!==undefined)c.querySelector(".r-p").value=p;
       c._apply&&c._apply()});
+    sellerTxt=f.seller||f.store||"";
+    showSupHint(sellerTxt);
     const bad=(data.checks||[]).filter(c=>!c.ok);
     $("#rdm").textContent="Read with "+data.model+". "+(bad.length?"Check these before saving: "+bad.map(c=>c.detail).join("; ")+". ":"All arithmetic checks passed. ")+
       (f.notes?"Reader note: "+f.notes+" ":"")+"Seller on the receipt: "+(f.seller||f.store||"not printed")+". Pick the supplier and the SKUs yourself.";
@@ -197,7 +200,23 @@ async function review(rid){
   $("#sn").oninput=()=>{const t=$("#sn").value.trim(),h=$("#snh");const m=t?S.sup.filter(x=>score(t,x.name)>=.5):[];
     h.textContent=m.length?"Similar supplier already saved: "+m.map(x=>x.name).join(", ")+". Choose it above instead if it is the same one.":"";h.style.display=m.length?"":"none"};
   const sw=()=>{$("#snl").style.display=$("#sup").value==="__new"?"flex":"none";$("#snh").style.display="none"};
-  $("#sup").onchange=()=>{sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};sw();
+  /* SUPPLIER: same rules as the SKU. The seller from the reader is matched by name; similar saved suppliers are shown to pick (never chosen
+     for the person), and choosing + New supplier asks first when a similar one exists. */
+  let sellerTxt="";
+  const supSugg=t=>S.sup.map(x=>({x:x,s:score(t,x.name)})).filter(o=>o.s>=.4).sort((a,b)=>b.s-a.s).slice(0,3);
+  const showSupHint=t=>{const sg=supSugg(t),h=$("#suph");
+    if(!sg.length){h.textContent="";h.style.display="none";return}
+    h.innerHTML="Similar supplier saved for the seller on the receipt: "+sg.map(o=>`<button type="button" class="sgb" data-sup="${H(o.x.supplier_id)}">${H(o.x.name)} (${Math.round(o.s*100)}%)</button>`).join(" ")+". Pick one, or choose + New supplier.";
+    h.style.display="";
+    h.querySelectorAll(".sgb").forEach(b=>b.onclick=()=>{$("#sup").value=b.dataset.sup;h.textContent="Picked by you";h.style.color="";sw()})};
+  $("#sup").onchange=async()=>{
+    if($("#sup").value==="__new"){const sg=supSugg(sellerTxt);
+      if(sg.length){const v=await askChoice("Did you mean an existing supplier?","These look similar to the seller on the receipt. Pick one, or create a new supplier anyway.",
+        [...sg.map(o=>[String(o.x.supplier_id),o.x.name+" ("+Math.round(o.s*100)+"% similar)"]),["__new","Create a new supplier anyway"]],{ph:"Choose…"});
+        $("#sup").value=v===null?"":v}}
+    $("#suph").style.display="none";
+    sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};
+  sw();
   $("#rv").scrollIntoView({behavior:"smooth"});
 
   /* SAVE: create supplier and new SKUs -> merge lines with the same SKU -> split order costs to the cent (leftover cent to the largest line)
