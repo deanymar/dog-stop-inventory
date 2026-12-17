@@ -1,6 +1,7 @@
 /*
  * FILE: supabase/functions/read-receipt/index.ts   (Supabase Edge Function "read-receipt")
  * [Dec 16 2026] Lookup errors now return the database message (no file, key or reply content) so a failure can be seen.
+ * [Dec 16 2026] Tool fields use plain types (no null unions); Anthropic's error text is returned on a failed call.
  * WHAT: reads ONE held receipt with Claude and returns the order form it found. Nothing is saved to orders here: the page shows the
  *       form to a person, who checks it and saves. Each call is logged in receipt_reads with the real token counts and cost.
  * WHY:  docs/receipt-ai/PLAN.md section 5 and 9, Phase 3. The model does ONE narrow job: copy what is printed into the record_receipt form.
@@ -46,36 +47,36 @@ const RECORD_TOOL = {
   description: "Record what is printed on the receipt, exactly as printed. Never calculate or guess a value.",
   input_schema: {
     type: "object",
-    required: ["store", "lines", "total", "confidence"],
+    required: ["lines", "confidence"],
     properties: {
-      store: { type: ["string", "null"], description: "The shop or website name" },
-      seller: { type: ["string", "null"], description: "For marketplace orders: the Sold by name" },
-      order_number: { type: ["string", "null"] },
-      order_date: { type: ["string", "null"], description: "YYYY-MM-DD" },
-      ship_date: { type: ["string", "null"], description: "YYYY-MM-DD" },
-      card_last4: { type: ["string", "null"], description: "Last 4 digits of the card only" },
+      store: { type: "string", description: "The shop or website name" },
+      seller: { type: "string", description: "For marketplace orders: the Sold by name" },
+      order_number: { type: "string" },
+      order_date: { type: "string", description: "YYYY-MM-DD" },
+      ship_date: { type: "string", description: "YYYY-MM-DD" },
+      card_last4: { type: "string", description: "Last 4 digits of the card only" },
       currency: { type: "string" },
-      subtotal: { type: ["number", "null"] },
-      shipping: { type: ["number", "null"] },
-      shipping_discount: { type: ["number", "null"], description: "Negative number" },
-      tax: { type: ["number", "null"] },
-      other_fees: { type: ["number", "null"] },
-      discount_total: { type: ["number", "null"], description: "Negative number" },
-      total: { type: ["number", "null"] },
+      subtotal: { type: "number" },
+      shipping: { type: "number" },
+      shipping_discount: { type: "number", description: "Negative number" },
+      tax: { type: "number" },
+      other_fees: { type: "number" },
+      discount_total: { type: "number", description: "Negative number" },
+      total: { type: "number" },
       confidence: { type: "string", enum: ["high", "medium", "low"] },
       notes: { type: "string", description: "Anything unclear, cut off or missing, and which field" },
       lines: {
         type: "array",
         items: {
           type: "object",
-          required: ["description", "quantity", "confidence"],
+          required: ["description", "confidence"],
           properties: {
             description: { type: "string", description: "Item name exactly as printed" },
-            item_code: { type: ["string", "null"], description: "SKU, ASIN or UPC printed for this line" },
-            quantity: { type: ["number", "null"] },
-            unit_price: { type: ["number", "null"], description: "Price of ONE unit before tax" },
-            line_total: { type: ["number", "null"] },
-            line_discount: { type: ["number", "null"], description: "Negative number" },
+            item_code: { type: "string", description: "SKU, ASIN or UPC printed for this line" },
+            quantity: { type: "number" },
+            unit_price: { type: "number", description: "Price of ONE unit before tax" },
+            line_total: { type: "number" },
+            line_discount: { type: "number", description: "Negative number" },
             confidence: { type: "string", enum: ["high", "medium", "low"] },
           },
         },
@@ -154,14 +155,17 @@ async function callClaude(model: string, mime: string, b64: string, maxTokens: n
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model, max_tokens: maxTokens, temperature: 0,
+      model, max_tokens: maxTokens,
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_receipt" },
       messages: [{ role: "user", content: [doc, { type: "text", text: "Record this receipt." }] }],
     }),
   });
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`The reader returned an error (${r.status}).`);
+  if (!r.ok) {
+    const detail = String((body as any)?.error?.message ?? "").slice(0, 200);   /* Anthropic's own message, never the receipt */
+    throw new Error(`The reader returned an error (${r.status}).${detail ? " " + detail : ""}`);
+  }
   const tool = (body.content || []).find((x: any) => x.type === "tool_use");
   if (!tool) throw new Error("The reader did not return a form.");
   return { form: tool.input as Form, usage: body.usage || {}, latency: Date.now() - started, raw: body };
