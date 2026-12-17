@@ -263,11 +263,11 @@ Deno.serve(async (req: Request) => {
 });
 
 /* One row per model call, with the real token counts and cost (PLAN.md 8). */
-async function logRead(receiptId: number, model: string, isRetry: boolean, r: { usage: Form; latency: number }, checks: Check[]) {
+async function logRead(receiptId: number, model: string, isRetry: boolean, r: { usage: Form; latency: number; raw: unknown }, checks: Check[]) {
   await admin.from("receipt_reads").insert({
     receipt_id: receiptId, model, prompt_version: PROMPT_VERSION, is_retry: isRetry,
     input_tokens: r.usage.input_tokens ?? null, output_tokens: r.usage.output_tokens ?? null,
     cache_read_tokens: r.usage.cache_read_input_tokens ?? 0, cache_write_tokens: r.usage.cache_creation_input_tokens ?? 0,
-    cost_usd: await costOf(model, r.usage), latency_ms: r.latency, raw_output: null, checks,
+    cost_usd: await costOf(model, r.usage), latency_ms: r.latency, raw_output: r.raw, checks,
   });
 }
