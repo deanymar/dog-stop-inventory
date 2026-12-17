@@ -136,9 +136,9 @@ await T('memory: similar SKUs are offered, not picked',async()=>{
  const d={receipts:[{receipt_id:6,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/y.jpg'}]};
  const w=await page('scan.html',d);await sleep(40);w.q('[data-r="6"]').click();await sleep(120);
  w.set(w.q('#sup'),'1');w.set(w.q('.r-d'),'Test item');await sleep(30);
- ok('a similar SKU is offered as a button',w.qa('.sgb').length>=1,String(w.qa('.sgb').length));
+ ok('a similar SKU is offered as a button',w.qa('.cand').length>=1,String(w.qa('.cand').length));
  ok('but no SKU is picked for the user',w.q('.r-s').value==='',w.q('.r-s').value);
- w.qa('.sgb')[0].click();await sleep(20);
+ w.qa('.cand')[0].click();await sleep(20);
  ok('clicking the suggestion picks it',w.q('.r-s').value==='1',w.q('.r-s').value);
 });
 await T('memory: a new SKU asks Did you mean first (admin)',async()=>{
@@ -421,7 +421,7 @@ await T('scan: the reader seller suggests a similar saved supplier and never pic
   __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[],form:{seller:'Ten West',lines:[{description:'Thing',quantity:1,unit_price:4}]}}};
  const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
  w.q('#rdai').click();await sleep(120);
- ok('the similar supplier is offered as a button',/Ten West Pet Supply/.test(w.q('#suph').textContent)&&!!w.q('#suph .sgb'),w.q('#suph').textContent);
+ ok('the similar supplier is offered as a button',/Ten West Pet Supply/.test(w.q('#suph').textContent)&&!!w.q('#suph .cand'),w.q('#suph').textContent);
  ok('the supplier is still not picked for the person',w.q('#sup').value==='');
 });
 await T('scan: spelling match finds a SKU the word match misses, and both are shown',async()=>{
@@ -430,8 +430,8 @@ await T('scan: spelling match finds a SKU the word match misses, and both are sh
  const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
  w.q('#rdai').click();await sleep(120);
  const h=w.q('.li .hint').textContent;
- ok('the spelling match is shown with its percentage',/Spelling match/.test(h)&&/SKU-DIS/.test(h),h);
- ok('the word match is not invented when no word is shared',!/word match/.test(h),h);
+ ok('the spelling match is shown with its percentage',/spelling match/i.test(h)&&/SKU-DIS/.test(h),h);
+ ok('the word match is not invented when no word is shared',!/word match/i.test(h),h);
 });
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
