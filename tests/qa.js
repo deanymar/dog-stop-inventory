@@ -416,6 +416,14 @@ await T('scan: Read with AI fills the form from the reader and saves nothing',as
  f.q('#rdai').click();await sleep(120);
  ok('a reader error is shown in plain words and the form stays empty',/not found/.test(f.q('#rdm').textContent)&&f.q('#on2').value==='',f.q('#rdm').textContent);
 });
+await T('scan: the reader seller suggests a similar saved supplier and never picks it',async()=>{
+ const d={suppliers:[{supplier_id:2,name:'Ten West Pet Supply'}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
+  __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[],form:{seller:'Ten West',lines:[{description:'Thing',quantity:1,unit_price:4}]}}};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
+ w.q('#rdai').click();await sleep(120);
+ ok('the similar supplier is offered as a button',/Ten West Pet Supply/.test(w.q('#suph').textContent)&&!!w.q('#suph .sgb'),w.q('#suph').textContent);
+ ok('the supplier is still not picked for the person',w.q('#sup').value==='');
+});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};
