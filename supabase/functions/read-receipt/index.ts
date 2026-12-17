@@ -88,13 +88,13 @@ const RECORD_TOOL = {
 const SYSTEM = `You read purchase receipts and order confirmations for a pet-care business. Your only job is to copy what is printed into the record_receipt tool. Do not explain.
 Rules:
 1. Copy text exactly as printed. Do not fix spelling, shorten, reword or translate item names.
-2. Copy numbers exactly as printed. If a value is not printed or you cannot read it, use null and say so in notes. Never guess or calculate a price.
-3. unit_price is the price of ONE unit before tax. If only a line total is printed, fill line_total and set unit_price to null.
+2. Copy numbers exactly as printed. If a value is not printed or you cannot read it, leave it out and say so in notes. Never guess or calculate a price.
+3. unit_price is the price of ONE unit before tax. If only a line total is printed, fill line_total and leave unit_price out.
 4. Discounts, coupons and "free shipping" are their own amounts, as negative numbers. Never subtract them from an item price yourself.
 5. Copy the printed subtotal, shipping, tax and total exactly as printed, even if they do not add up.
 6. Marketplace receipts (Amazon, Walmart, eBay, etc.): store is the website; seller is the "Sold by" name.
-7. card_last4 is the last 4 digits of the payment card if printed, else null. Never output a full card number, a person's name or an address.
-8. item_code is a printed SKU, item number, ASIN or UPC for that line, else null.
+7. card_last4 is the last 4 digits of the payment card if printed, else leave it out. Never output a full card number, a person's name or an address.
+8. item_code is a printed SKU, item number, ASIN or UPC for that line, else leave it out.
 9. Dates as YYYY-MM-DD.
 10. confidence is high, medium or low. Use low for anything blurry, cut off or ambiguous, and say which field in notes.`;
 
@@ -118,7 +118,9 @@ function runChecks(f: Form): Check[] {
   out.push({ check: "lines", ok: lineBad === 0, detail: lineBad ? `${lineBad} line(s) do not add up or have a bad quantity or price` : "lines add up" });
 
   const sub = num(f.subtotal), disc = num(f.discount_total) ?? 0;
-  const linesSum = lines.reduce((a, l) => a + (num(l.line_total) ?? 0), 0);
+  /* a line with no printed line_total counts as quantity x unit_price (the model leaves line_total out when only the unit price is printed) */
+  const lineAmount = (l: Form) => num(l.line_total) ?? ((num(l.quantity) ?? 0) * (num(l.unit_price) ?? 0));
+  const linesSum = lines.reduce((a, l) => a + lineAmount(l), 0);
   if (sub !== null) out.push({ check: "subtotal", ok: near(linesSum + disc, sub, 0.02), detail: "lines and discounts against the printed subtotal" });
 
   const tot = num(f.total);
@@ -144,7 +146,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /* Call the Messages API with one forced tool. Returns the parsed form and the usage block. */
-async function callClaude(model: string, mime: string, b64: string, maxTokens: number) {
+async function callClaude(model: string, mime: string, b64: string, maxTokens: number, forceTool = true) {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("The reader is not set up: ANTHROPIC_API_KEY is missing.");
   const doc = mime === "application/pdf"
@@ -157,7 +159,9 @@ async function callClaude(model: string, mime: string, b64: string, maxTokens: n
     body: JSON.stringify({
       model, max_tokens: maxTokens,
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-      tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_receipt" },
+      tools: [RECORD_TOOL],
+      /* Sonnet 5.5 rejects a forced tool_choice (400), so the retry sends "auto" and still gets the tool from the prompt. */
+      tool_choice: forceTool ? { type: "tool", name: "record_receipt" } : { type: "auto" },
       messages: [{ role: "user", content: [doc, { type: "text", text: "Record this receipt." }] }],
     }),
   });
@@ -240,7 +244,7 @@ Deno.serve(async (req: Request) => {
     const major = firstChecks.filter(c => !c.ok && (c.check === "subtotal" || c.check === "total")).length > 0;
     await logRead(receiptId, st.ai_model_default, false, first, firstChecks);
     if (major && st.ai_retry_on_fail && st.ai_model_retry) {
-      const second = await callClaude(st.ai_model_retry, mime, b64, MAX_OUT);
+      const second = await callClaude(st.ai_model_retry, mime, b64, MAX_OUT, false);
       const secondChecks = runChecks(second.form);
       await logRead(receiptId, st.ai_model_retry, true, second, secondChecks);
       await admin.from("receipts").update({ read_state: "read" }).eq("receipt_id", receiptId);
@@ -259,11 +263,11 @@ Deno.serve(async (req: Request) => {
 });
 
 /* One row per model call, with the real token counts and cost (PLAN.md 8). */
-async function logRead(receiptId: number, model: string, isRetry: boolean, r: { usage: Form; latency: number }, checks: Check[]) {
+async function logRead(receiptId: number, model: string, isRetry: boolean, r: { usage: Form; latency: number; raw: unknown }, checks: Check[]) {
   await admin.from("receipt_reads").insert({
     receipt_id: receiptId, model, prompt_version: PROMPT_VERSION, is_retry: isRetry,
     input_tokens: r.usage.input_tokens ?? null, output_tokens: r.usage.output_tokens ?? null,
     cache_read_tokens: r.usage.cache_read_input_tokens ?? 0, cache_write_tokens: r.usage.cache_creation_input_tokens ?? 0,
-    cost_usd: await costOf(model, r.usage), latency_ms: r.latency, raw_output: null, checks,
+    cost_usd: await costOf(model, r.usage), latency_ms: r.latency, raw_output: r.raw, checks,
   });
 }
