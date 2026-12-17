@@ -86,3 +86,7 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 
 /* [P7] Quick date range buttons on the dashboard (30, 60, 90 days). The selected one uses button.pri and aria-pressed. */
 .rng{display:inline-flex;gap:6px}
+/* DROP ZONE on the scan page [P7, Dec 2026]: a box for drag and drop. Border and text use the shared tokens only (DESIGN.md). */
+.drop{border:1px dashed var(--line-strong);border-radius:6px;padding:16px;text-align:center}
+.drop.over{background:var(--bg)}
+.drop .m{margin:8px 0 0}
