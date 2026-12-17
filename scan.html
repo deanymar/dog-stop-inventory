@@ -81,16 +81,18 @@ async function heldList(){
   const {data,error}=await sb.from("receipts").select("receipt_id,created_at,input_type").eq("status","pending").order("created_at",{ascending:false});
   if(error){$("#held").innerHTML='<p class="m">The list could not be loaded.</p>';return}
   const rows=data||[];
-  $("#held").innerHTML=rows.length?rows.map(r=>`<p class="bar" style="margin:0 0 8px;justify-content:space-between;flex-wrap:wrap"><span>${H(new Date(r.created_at).toLocaleString())} · ${H(r.input_type)} · Waiting</span>${CAN_REVIEW()?`<button data-r="${H(r.receipt_id)}">Enter details</button>`:""}</p>`).join(""):'<p class="m">No receipts waiting.</p>';
+  $("#held").innerHTML=rows.length?rows.map(r=>`<p class="bar" style="margin:0 0 8px;justify-content:space-between;flex-wrap:wrap"><span>${H(new Date(r.created_at).toLocaleString())} · ${H(r.input_type)} · Waiting</span>${CAN_REVIEW()?`<button data-r="${H(r.receipt_id)}">${String(r.receipt_id)===openId?"Close details":"Enter details"}</button>`:""}</p>`).join(""):'<p class="m">No receipts waiting.</p>';
   document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>openReceipt(b.dataset.r));
 }
 
 /* Show the saved file (short-lived link) and the details form. */
 let openId=null;   /* the receipt whose details are open now; pressing its button again closes them */
+/* The button reads "Close details" on the open receipt and "Enter details" on the others. */
+const labels=()=>document.querySelectorAll("[data-r]").forEach(b=>b.textContent=b.dataset.r===openId?"Close details":"Enter details");
 async function openReceipt(id){
   if(!CAN_REVIEW())return;
-  if(openId===String(id)){openId=null;$("#rv").innerHTML="";return}
-  openId=String(id);
+  if(openId===String(id)){openId=null;$("#rv").innerHTML="";labels();return}
+  openId=String(id);labels();
   const {data:r,error}=await sb.from("receipts").select("receipt_id,storage_path_original,input_type,status").eq("receipt_id",id).maybeSingle();
   if(error||!r||r.status!=="pending")return msg("That receipt is not waiting any more.",1);
   const link=await sb.storage.from(BUCKET).createSignedUrl(r.storage_path_original,600);

@@ -385,8 +385,10 @@ await T('scan: Enter details opens, and pressing it again closes',async()=>{
  const w=await page('scan.html',d);await sleep(40);
  w.q('[data-r="9"]').click();await sleep(120);
  ok('the first press opens the details',!!w.q('.r-d'));
+ ok('the button then reads Close details',w.q('[data-r="9"]').textContent==='Close details',w.q('[data-r="9"]').textContent);
  w.q('[data-r="9"]').click();await sleep(120);
  ok('the second press closes them',!w.q('.r-d')&&w.q('#rv').innerHTML==='');
+ ok('the button reads Enter details again',w.q('[data-r="9"]').textContent==='Enter details');
 });
 await T('scan: drag and drop uploads the same way as the picker',async()=>{
  const w=await page('scan.html');await sleep(60);
