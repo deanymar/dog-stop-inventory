@@ -380,6 +380,16 @@ await T('site page',async()=>{const w=await page('site.html',{},'?s=test-room');
  w3.set(w3.q('.v-d'),'2026-01-12');w3.set(w3.q('.v-q'),'90');w3.key(w3.q('.v-q'),'Enter');await sleep(60);ok('Enter saves the delivery edit',w3.calls().some(x=>x.t==='inventory_records'&&x.op==='update'&&x.p.quantity_received===90)&&/Delivery updated/.test(w3.msgText()),w3.msgText());
  const w4=await page('site.html',{},'?s=nope');ok('unknown site code shows Site not found',/Site not found/.test(w4.q('#app').textContent));
  const w5=await page('site.html',{},'?s=test-room');w5.q('.xdel').click();await sleep(60);ok('deleting a delivery asks on screen',/delete the delivery/.test(w5.q('.ov').textContent),w5.q('.ov')&&w5.q('.ov').textContent)});
+await T('scan: drag and drop uploads the same way as the picker',async()=>{
+ const w=await page('scan.html');await sleep(60);
+ const dz=w.q('#drop');ok('the drop box is on the page',!!dz);
+ const f={type:'image/png',size:3,arrayBuffer:async()=>new Uint8Array([9,9,9]).buffer};
+ const ev=new w.Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(ev,'dataTransfer',{value:{files:[f]}});dz.dispatchEvent(ev);await sleep(150);
+ ok('a dropped PNG is stored and waits as a held receipt',w.calls().some(x=>x.t==='storage'&&x.op==='upload')&&w.calls().some(x=>x.t==='receipts'&&x.op==='insert'&&x.p.input_type==='png'&&x.p.source==='upload'&&x.p.read_state==='held'),w.msgText());
+ const bad={type:'text/plain',size:3,arrayBuffer:async()=>new Uint8Array([1]).buffer};
+ const ev2=new w.Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(ev2,'dataTransfer',{value:{files:[bad]}});dz.dispatchEvent(ev2);await sleep(60);
+ ok('a dropped file of the wrong type is refused',/not allowed/.test(w.msgText()),w.msgText());
+});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};

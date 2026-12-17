@@ -38,18 +38,25 @@ async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await f
 
 function scanPage(){
   $("#app").innerHTML=I("Photograph a receipt, or upload a file. It is saved straight away and waits until its order details are entered.")+
-  `<div class="card"><h2>Add a receipt</h2><p class="m">On a phone this opens the camera. On a computer it opens a file picker. JPG, PNG or PDF, up to 10 MB.</p>
-   <p><button class="pri" id="pick">Take a photo or choose a file</button><input type="file" id="rf" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden></p>
+  `<div class="card"><h2>Add a receipt</h2><p class="m">On a phone this opens the camera. On a computer it opens a file picker, or drag a file onto the box. JPG, PNG or PDF, up to 10 MB.</p>
+   <div id="drop" class="drop"><p><button class="pri" id="pick">Take a photo or choose a file</button></p><p class="m">or drop a receipt here</p></div>
+   <input type="file" id="rf" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden>
    <p class="m" id="up" role="status"></p></div>
    <div class="card"><h2>Waiting for details</h2><div id="held"><p class="m">Loading...</p></div></div><div id="rv"></div>`;
   $("#pick").onclick=()=>$("#rf").click();
-  $("#rf").onchange=onFile;
+  $("#rf").onchange=()=>onFile();
+  /* DRAG AND DROP: the same checks and upload as the picker. Ignored while a file is already being saved. */
+  const dz=$("#drop");
+  dz.ondragover=e=>{e.preventDefault();if(!$("#pick").disabled)dz.classList.add("over")};
+  dz.ondragleave=()=>dz.classList.remove("over");
+  dz.ondrop=e=>{e.preventDefault();dz.classList.remove("over");if($("#pick").disabled)return;const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)onFile(f)};
   heldList();
 }
 
-/* UPLOAD: check type and size, skip if already saved, store the file, then create the receipts row as pending and held. */
-async function onFile(){
-  const f=$("#rf").files[0];$("#rf").value="";if(!f)return;
+/* UPLOAD: check type and size, skip if already saved, store the file, then create the receipts row as pending and held.
+   Called from the picker (no argument: the file is taken from the input) or from a drop (the dropped file is passed in). */
+async function onFile(dropped){
+  const f=dropped||$("#rf").files[0];$("#rf").value="";if(!f)return;
   const t=FILE_TYPES[f.type];
   if(!t)return msg("That file type is not allowed. Use a JPG, PNG or PDF.",1);
   if(f.size>MAX_BYTES)return msg("That file is over 10 MB. Try a smaller photo or a PDF.",1);
