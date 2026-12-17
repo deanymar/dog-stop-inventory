@@ -144,7 +144,7 @@ function toBase64(bytes: Uint8Array): string {
 }
 
 /* Call the Messages API with one forced tool. Returns the parsed form and the usage block. */
-async function callClaude(model: string, mime: string, b64: string, maxTokens: number) {
+async function callClaude(model: string, mime: string, b64: string, maxTokens: number, forceTool = true) {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("The reader is not set up: ANTHROPIC_API_KEY is missing.");
   const doc = mime === "application/pdf"
@@ -157,7 +157,9 @@ async function callClaude(model: string, mime: string, b64: string, maxTokens: n
     body: JSON.stringify({
       model, max_tokens: maxTokens,
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
-      tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_receipt" },
+      tools: [RECORD_TOOL],
+      /* Sonnet 5.5 rejects a forced tool_choice (400), so the retry sends "auto" and still gets the tool from the prompt. */
+      tool_choice: forceTool ? { type: "tool", name: "record_receipt" } : { type: "auto" },
       messages: [{ role: "user", content: [doc, { type: "text", text: "Record this receipt." }] }],
     }),
   });
@@ -240,7 +242,7 @@ Deno.serve(async (req: Request) => {
     const major = firstChecks.filter(c => !c.ok && (c.check === "subtotal" || c.check === "total")).length > 0;
     await logRead(receiptId, st.ai_model_default, false, first, firstChecks);
     if (major && st.ai_retry_on_fail && st.ai_model_retry) {
-      const second = await callClaude(st.ai_model_retry, mime, b64, MAX_OUT);
+      const second = await callClaude(st.ai_model_retry, mime, b64, MAX_OUT, false);
       const secondChecks = runChecks(second.form);
       await logRead(receiptId, st.ai_model_retry, true, second, secondChecks);
       await admin.from("receipts").update({ read_state: "read" }).eq("receipt_id", receiptId);
