@@ -185,11 +185,19 @@ function correctionsCard(d){
   return card("Most corrected fields",tbl(["Field","Times changed"],rows));
 }
 
+/* Loads the settings and the numbers from the database. Only the period buttons, saving and the switch call this. */
+let DATA=null;
 async function claudePage(){
   AI=await loadAi();
   if(!AI){$("#app").innerHTML=I("The AI settings could not be read. Check that migration 017 is applied in Supabase.");return}
   $("#app").innerHTML=I("Loading the numbers…");
-  const d=await loadAll(),s=d.reads&&d.recs?stats(d):null;
+  DATA=await loadAll();
+  drawPage();
+}
+
+/* Draws the page from the numbers already loaded. The recent-reads filter calls this, so it does not read the database again. */
+function drawPage(){
+  const d=DATA,s=d.reads&&d.recs?stats(d):null;
   const on=!!AI.ai_enabled,budget=+AI.ai_monthly_budget_usd||0;
   const periodBtns=`<div class="bar">${PERIODS.map(p=>`<button data-period="${p[0]}" aria-pressed="${PERIOD===p[0]}" class="${PERIOD===p[0]?"pri":""}">${p[1]}</button>`).join("")}</div>`;
   const status=card("AI reading",`<p>Status: <strong>${on?"On":"Off"}</strong>. ${on?"Read with AI on Scan receipt will send the receipt to Claude.":"Read with AI is blocked until you turn it on."}</p>
@@ -217,7 +225,7 @@ async function claudePage(){
   $("#sw").onclick=()=>setSwitch(!on);
   $("#sv").onclick=saveSettings;
   document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{PERIOD=b.dataset.period;claudePage()});
-  document.querySelectorAll("[data-recent]").forEach(b=>b.onclick=()=>{RECENT=b.dataset.recent==="all"?"all":+b.dataset.recent;claudePage()});
+  document.querySelectorAll("[data-recent]").forEach(b=>b.onclick=()=>{const y=scrollY;RECENT=b.dataset.recent==="all"?"all":+b.dataset.recent;drawPage();scrollTo(0,y)});
 }
 
 /* The switch asks first. Turning it on does not read anything by itself. */
