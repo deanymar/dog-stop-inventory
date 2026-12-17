@@ -155,7 +155,7 @@ async function callClaude(model: string, mime: string, b64: string, maxTokens: n
     method: "POST",
     headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
     body: JSON.stringify({
-      model, max_tokens: maxTokens, temperature: 0,
+      model, max_tokens: maxTokens,
       system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
       tools: [RECORD_TOOL], tool_choice: { type: "tool", name: "record_receipt" },
       messages: [{ role: "user", content: [doc, { type: "text", text: "Record this receipt." }] }],
