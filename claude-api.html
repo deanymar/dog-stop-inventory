@@ -1,11 +1,14 @@
 <!doctype html>
 <!--
-  WHAT: claude-api.html = CLAUDE API (admin only). The AI receipt reader's switch, its limits and its spend, in one place.
-  WHY:  Dean (Dec 16 2026) asked for the AI controls on their own page. Nothing here calls the AI. The switch and limits are stored
-        in app_settings and the reader (an Edge Function) reads them when a receipt is sent to it. The API key is never on this page or in the repo;
-        it is a Supabase secret.
-  SOURCE: docs/receipt-ai/PLAN.md sections 5.1, 6 and 9 (Phase 5 prepared early). Columns from migration 017 [P7, Dec 2026].
-  Reads: app_settings (AI columns), receipts (held count), receipt_reads (spend this month).
+  WHAT: claude-api.html = CLAUDE API (admin only). The AI receipt reader's switch, limits, spend and results, in one place.
+  WHY:  Dean (Dec 16 2026) wanted the cost and quality picture on one page: spend against budget, cost per receipt, the model used
+        most, how often the checks pass (overall, by seller, source, input type and sender), retries, errors, recent reads with
+        receipt numbers, match quality from the pick log, and the most-corrected fields.
+        Nothing here calls the AI. The reader (an Edge Function) checks the switch, the budget and the daily limit itself.
+        The API key is never on this page or in the repo; it is a Supabase secret.
+  SOURCE: docs/receipt-ai/PLAN.md section 9 (Phase 5, Claude tab) and Dean's Dec 16 2026 request for a fuller tracker [P7, Dec 2026].
+  Reads: app_settings, receipts, receipt_reads, profiles (names), receipt_reviews (corrections), match_picks (migration 022).
+         Each read has its own card, so one that fails shows a message there and the rest still load.
   Writes: app_settings (AI columns only), through the admin rule in the database.
   Loads: supabase-js (CDN), config.js, app.js, then the script below. Read README.md first and CODE_MAP.md to find any function.
 -->
@@ -24,32 +27,175 @@
 <script src="app.js"></script>
 <script>
 const MODEL_RE=/^claude-[a-z0-9.-]+$/;
-let AI=null;
+const PERIODS=[["month","This month"],["30","Last 30 days"],["all","All time"]];
+let AI=null,PERIOD="month",RECENT=25;
+const RECENT_OPTS=[[25,"25"],[50,"50"],[100,"100"],["all","All"]];
 
-/* Read the one app_settings row. */
+/* Helpers for the cards. Every value that comes from the database goes through H() first. */
+const usd=(n,d=2)=>"$"+(+n||0).toFixed(d);
+const pc=(a,b)=>b?Math.round(a/b*100)+"%":"—";
+const card=(t,b)=>`<div class="card"><h2>${t}</h2>${b}</div>`;
+const tbl=(head,rows)=>rows.length?`<div style="overflow-x:auto"><table><tr>${head.map(h=>`<th>${H(h)}</th>`).join("")}</tr>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join("")}</tr>`).join("")}</table></div>`:I("Nothing to show for this period yet.");
+const fail=(what)=>I(`${what} could not be read. Try again, or check the migration for it in Supabase.`);
+
+/* The one app_settings row. */
 async function loadAi(){
   const {data,error}=await sb.from("app_settings").select("app_settings_id,ai_enabled,ai_model_default,ai_model_retry,ai_retry_on_fail,ai_monthly_budget_usd,ai_daily_limit_per_user,prompt_version").limit(1);
   if(error||!data||!data.length)return null;
   return data[0];
 }
 
+/* Start date for the period picked at the top. null means all time. */
+function fromDate(p){
+  if(p==="all")return null;
+  const d=new Date();if(p==="month")d.setDate(1);else d.setDate(d.getDate()-30);
+  d.setHours(0,0,0,0);return d;
+}
+
+/* Read every table the page shows. Each read stands alone: one that fails comes back as null, and only its card shows a message. */
+async function loadAll(){
+  const from=fromDate(PERIOD),monthStart=new Date();monthStart.setDate(1);monthStart.setHours(0,0,0,0);
+  let rq=sb.from("receipts").select("receipt_id,created_at,source,input_type,sender,seller,status,read_state").order("created_at",{ascending:false}).limit(5000);
+  let dq=sb.from("receipt_reads").select("read_id,receipt_id,model,is_retry,input_tokens,output_tokens,cost_usd,latency_ms,checks,error,created_at").order("created_at",{ascending:false}).limit(5000);
+  if(from){rq=rq.gte("created_at",from.toISOString());dq=dq.gte("created_at",from.toISOString())}
+  const res=await Promise.allSettled([
+    rq,
+    dq,
+    sb.from("receipts").select("receipt_id",{count:"exact",head:true}).eq("status","pending").eq("read_state","held"),
+    sb.from("receipt_reads").select("cost_usd").gte("created_at",monthStart.toISOString()),
+    sb.from("profiles").select("user_id,display_name,username"),
+    sb.from("match_picks").select("kind,suggested_pct,via,accepted").limit(5000),
+    sb.from("receipt_reviews").select("changes").limit(5000)]);
+  const v=(x)=>x.status==="fulfilled"&&!x.value.error?x.value:null;
+  const recs=v(res[0]),reads=v(res[1]),held=v(res[2]),spend=v(res[3]),prof=v(res[4]),picks=v(res[5]),revs=v(res[6]);
+  const names={};((prof&&prof.data)||[]).forEach(p=>names[p.user_id]=p.display_name||p.username||"No name set");
+  return{
+    recs:recs?recs.data:null,reads:reads?reads.data:null,
+    held:held?(held.count||0):null,
+    monthCost:spend?(spend.data||[]).reduce((a,r)=>a+(+r.cost_usd||0),0):null,
+    names,
+    picks:picks?picks.data:null,
+    revs:revs?revs.data:null
+  };
+}
+
+/* All the numbers, worked out from the rows in the browser. */
+function stats(d){
+  const reads=d.reads||[],recs=d.recs||[],byRec={};recs.forEach(r=>byRec[r.receipt_id]=r);
+  const first=reads.filter(r=>!r.is_retry);
+  const passed=r=>!r.error&&Array.isArray(r.checks)&&r.checks.every(c=>c.ok);
+  const ck={};first.forEach(r=>(Array.isArray(r.checks)?r.checks:[]).forEach(c=>{const k=ck[c.check]||(ck[c.check]={runs:0,fail:0});k.runs++;if(!c.ok)k.fail++}));
+  const md={};reads.forEach(r=>{const m=r.model||"unknown";const k=md[m]||(md[m]={n:0,cost:0,lat:[],retry:0,err:0});k.n++;k.cost+=+r.cost_usd||0;if(r.latency_ms!=null)k.lat.push(r.latency_ms);if(r.is_retry)k.retry++;if(r.error)k.err++});
+  const groupBy=(fn)=>{const g={};const slot=k=>g[k]||(g[k]={rec:0,reads:0,cost:0,first:0,pass:0});
+    recs.forEach(r=>slot(fn(r)).rec++);
+    reads.forEach(r=>{const rc=byRec[r.receipt_id];const x=slot(rc?fn(rc):"Receipt not in this period");x.reads++;x.cost+=+r.cost_usd||0;if(!r.is_retry){x.first++;if(passed(r))x.pass++}});
+    return g};
+  const lat=reads.filter(r=>r.latency_ms!=null);
+  return{
+    reads,first,
+    cost:reads.reduce((a,r)=>a+(+r.cost_usd||0),0),
+    retries:reads.filter(r=>r.is_retry).length,
+    errs:reads.filter(r=>r.error).length,
+    passN:first.filter(passed).length,
+    avgLat:lat.length?Math.round(lat.reduce((a,r)=>a+r.latency_ms,0)/lat.length):null,
+    ck,md,
+    bySeller:groupBy(r=>r.seller||"Not read yet"),
+    bySource:groupBy(r=>r.source||"Unknown"),
+    byInput:groupBy(r=>r.input_type||"Unknown"),
+    bySender:groupBy(r=>d.names[r.sender]||"Unknown sender"),
+    byRec
+  };
+}
+
+function usageCard(d,s){
+  if(!d.reads||!d.recs)return card("Reads and receipts",fail("The reads"));
+  const n=d.recs.length;
+  return card("Reads and receipts",`<p class="m">${PERIODS.find(p=>p[0]===PERIOD)[1]}</p>
+    <div class="bar" style="margin:0 0 8px">
+      <span><strong>${n}</strong> receipt${n===1?"":"s"}</span>
+      <span><strong>${s.reads.length}</strong> read${s.reads.length===1?"":"s"}</span>
+      <span><strong>${s.retries}</strong> retr${s.retries===1?"y":"ies"} (${pc(s.retries,s.first.length)} of first reads)</span>
+      <span><strong>${s.errs}</strong> error${s.errs===1?"":"s"}</span>
+      <span>Average wait <strong>${s.avgLat==null?"—":(s.avgLat/1000).toFixed(1)+" s"}</strong></span>
+    </div>
+    <p class="m">Pass rate: <strong>${pc(s.passN,s.first.length)}</strong> of first reads passed every check. A retry is counted separately.</p>`);
+}
+
+function spendCard(d,budget){
+  if(d.monthCost==null)return card("Spend this month",fail("The spend"));
+  const spent=d.monthCost,left=budget-spent,now=new Date(),days=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+  const proj=spent/Math.max(1,now.getDate())*days;
+  return card("Spend this month",`<p>${usd(spent)} of ${usd(budget)} budget (${pc(spent,budget)} used). ${left>=0?usd(left)+" left.":"Over budget by "+usd(-left)+"."}</p>
+    <p class="m">At this pace the month ends near ${usd(proj)}. Spend counts logged reads only, so it shows $0.00 until the first read.</p>`);
+}
+
+function modelsCard(d,s){
+  if(!d.reads)return card("Models",fail("The reads"));
+  const rows=Object.keys(s.md).sort((a,b)=>s.md[b].n-s.md[a].n).map((m,i)=>{const k=s.md[m];
+    const avg=k.lat.length?(k.lat.reduce((a,b)=>a+b,0)/k.lat.length/1000).toFixed(1)+" s":"—";
+    return[H(m)+(i===0?' <span class="m">Most used</span>':""),k.n,pc(k.n,s.reads.length),usd(k.cost,4),usd(k.n?k.cost/k.n:0,4),avg,k.retry,k.err]});
+  return card("Models",tbl(["Model","Reads","Share","Cost","Cost per read","Average wait","Retries","Errors"],rows)+
+    `<p class="m">Model names come from app settings. Haiku is the first read; Sonnet is the retry when the checks fail.</p>`);
+}
+
+function checksCard(d,s){
+  if(!d.reads)return card("Checks",fail("The reads"));
+  const rows=Object.keys(s.ck).map(c=>[H(c),s.ck[c].runs,s.ck[c].fail,pc(s.ck[c].runs-s.ck[c].fail,s.ck[c].runs)]);
+  return card("Checks",tbl(["Check","Runs","Failed","Passed"],rows)+
+    `<p class="m">Checks are plain arithmetic on the form: lines, subtotal, total, date and card. They count first reads only.</p>`);
+}
+
+function groupCard(title,g,label){
+  const rows=Object.keys(g).sort((a,b)=>g[b].reads-g[a].reads).map(k=>{const x=g[k];
+    return[H(k),x.rec,x.reads,usd(x.cost,4),x.rec?usd(x.cost/x.rec,4):"—",pc(x.pass,x.first)]});
+  return card(title,tbl([label,"Receipts","Reads","Cost","Cost per receipt","Pass rate"],rows));
+}
+
+function recentCard(d,s){
+  if(!d.reads)return card("Recent reads",fail("The reads"));
+  const shown=RECENT==="all"?s.reads:s.reads.slice(0,RECENT);
+  const rows=shown.map(r=>{const bad=(Array.isArray(r.checks)?r.checks:[]).filter(c=>!c.ok).map(c=>c.check);
+    const when=new Date(r.created_at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+    return[H(when),"#"+H(r.receipt_id),H(r.model||"unknown")+(r.is_retry?' <span class="m">retry</span>':""),
+      r.error?'<span class="m">Error: '+H(String(r.error).slice(0,80))+"</span>":(bad.length?"Failed: "+H(bad.join(", ")):"Passed"),usd(r.cost_usd,4)]});
+  const btns=`<div class="bar" style="margin:0 0 8px">${RECENT_OPTS.map(o=>`<button data-recent="${o[0]}" aria-pressed="${RECENT==o[0]}" class="${RECENT==o[0]?"pri":""}">${o[1]}</button>`).join("")}</div>`;
+  return card("Recent reads",btns+tbl(["When","Receipt","Model","Result","Cost"],rows)+
+    `<p class="m">Showing ${shown.length} of ${s.reads.length}. Receipt numbers match the Receipt column on the Scan receipt page.</p>`);
+}
+
+function matchCard(d){
+  if(d.picks===null)return card("Match quality",I("Not available yet. The pick log is in migration 022 (match_picks); once it is applied, picks are logged on each save."));
+  const p=d.picks;
+  if(!p.length)return card("Match quality",I("No picks logged yet. Each save on Scan receipt adds a row."));
+  const band=x=>x==null?"No suggestion":x<=25?"0–25%":x<=50?"26–50%":x<=75?"51–75%":"76–100%";
+  const g={},order=["76–100%","51–75%","26–50%","0–25%","No suggestion"];
+  p.forEach(r=>{const k=band(r.suggested_pct);const x=g[k]||(g[k]={n:0,ok:0});x.n++;if(r.accepted)x.ok++});
+  const rows=order.filter(k=>g[k]).map(k=>[k,g[k].n,g[k].ok,pc(g[k].ok,g[k].n)]);
+  const auto=p.filter(r=>r.via==="auto"),autoKept=auto.filter(r=>r.accepted).length;
+  const learned=p.filter(r=>r.via==="learned").length;
+  return card("Match quality",tbl(["Suggested match","Picks","Kept as suggested","Kept"],rows)+
+    `<p class="m">100% auto-picks: ${auto.length}, kept ${autoKept} (${pc(autoKept,auto.length)}). Picks made from the learned wording for a supplier: ${learned}. A pick is kept when the saved item is the one suggested.</p>`);
+}
+
+function correctionsCard(d){
+  if(d.revs===null)return card("Most corrected fields",fail("The review log"));
+  if(!d.revs.length)return card("Most corrected fields",I("No reviews logged yet. The scan page does not write review rows yet, so this fills in once it does."));
+  const t={};d.revs.forEach(r=>(Array.isArray(r.changes)?r.changes:[]).forEach(c=>{const f=typeof c==="string"?c:(c&&(c.field||c.name))||"unknown";t[f]=(t[f]||0)+1}));
+  const rows=Object.keys(t).sort((a,b)=>t[b]-t[a]).map(f=>[H(f),t[f]]);
+  return card("Most corrected fields",tbl(["Field","Times changed"],rows));
+}
+
 async function claudePage(){
   AI=await loadAi();
   if(!AI){$("#app").innerHTML=I("The AI settings could not be read. Check that migration 017 is applied in Supabase.");return}
-  const from=new Date();from.setDate(1);from.setHours(0,0,0,0);
-  const [held,spend]=await Promise.all([
-    sb.from("receipts").select("receipt_id",{count:"exact",head:true}).eq("status","pending").eq("read_state","held"),
-    sb.from("receipt_reads").select("cost_usd").gte("created_at",from.toISOString())]);
-  const waiting=held.error?"unknown":(held.count||0);
-  const cost=spend.error?null:(spend.data||[]).reduce((a,r)=>a+(+r.cost_usd||0),0);
-  const budget=+AI.ai_monthly_budget_usd||0;
-  const on=!!AI.ai_enabled;
-  $("#app").innerHTML=I("Settings for reading receipts with Claude. Nothing is sent to Claude while the switch is off.")+
-  `<div class="card"><h2>AI reading</h2><p>Status: <strong>${on?"On":"Off"}</strong>. ${on?"New receipts are read as they arrive.":"Receipts wait as held until you turn it on."}</p>
-   <p><button class="${on?"":"pri"}" id="sw">${on?"Turn off AI reading":"Turn on AI reading"}</button></p></div>
-   <div class="card"><h2>Waiting to be read</h2><p>${waiting===1?"1 receipt is":waiting+" receipts are"} held. ${on?"The reader is built. A receipt is read when it is sent to the reader; the read button comes with the review page.":"They can be read once the switch is on."}</p></div>
-   <div class="card"><h2>Spend this month</h2><p>${cost===null?"Could not be read.":"$"+cost.toFixed(2)+" of $"+budget.toFixed(2)+" budget"}</p><p class="m">Counted from logged reads. Shows $0.00 until the first read.</p></div>
-   <div class="card"><h2>Limits and models</h2><div class="g">
+  $("#app").innerHTML=I("Loading the numbers…");
+  const d=await loadAll(),s=d.reads&&d.recs?stats(d):null;
+  const on=!!AI.ai_enabled,budget=+AI.ai_monthly_budget_usd||0;
+  const periodBtns=`<div class="bar">${PERIODS.map(p=>`<button data-period="${p[0]}" aria-pressed="${PERIOD===p[0]}" class="${PERIOD===p[0]?"pri":""}">${p[1]}</button>`).join("")}</div>`;
+  const status=card("AI reading",`<p>Status: <strong>${on?"On":"Off"}</strong>. ${on?"Read with AI on Scan receipt will send the receipt to Claude.":"Read with AI is blocked until you turn it on."}</p>
+    <p><button class="${on?"":"pri"}" id="sw">${on?"Turn off AI reading":"Turn on AI reading"}</button></p>
+    <p class="m">${d.held==null?"Could not count the receipts waiting to be read.":(d.held===1?"1 receipt is":d.held+" receipts are")+" held and not read yet."}</p>`);
+  const settings=card("Limits and models",`<div class="g">
      <label>Monthly budget (USD)<input type="number" step="0.01" min="0" id="bud" value="${budget}"></label>
      <label>Scans per person per day<input type="number" step="1" min="0" id="lim" value="${+AI.ai_daily_limit_per_user||0}"></label>
      <label>Default model<input id="m1" value="${H(AI.ai_model_default)}"></label>
@@ -57,14 +203,26 @@ async function claudePage(){
      <label class="rd"><input type="checkbox" id="rt" ${AI.ai_retry_on_fail?"checked":""}> Retry with the stronger model when the checks fail</label>
      <label>Prompt version<input value="${H(AI.prompt_version)}" disabled></label></div>
      <p class="m">Model names look like claude-haiku-5-5. The prompt version changes only through a reviewed release.</p>
-     <p><button class="pri" id="sv">Save settings</button></p></div>`;
+     <p><button class="pri" id="sv">Save settings</button></p>`);
+  $("#app").innerHTML=I("Settings and results for reading receipts with Claude. Nothing is sent to Claude from this page.")+
+    status+
+    periodBtns+
+    (s?spendCard(d,budget)+usageCard(d,s)+modelsCard(d,s)+checksCard(d,s)+
+      groupCard("By seller",s.bySeller,"Seller on the receipt")+
+      groupCard("By source",s.bySource,"Source")+
+      groupCard("By input type",s.byInput,"Input type")+
+      groupCard("By sender",s.bySender,"Sender")+
+      recentCard(d,s):card("Results",fail("The reads and receipts")))+
+    matchCard(d)+correctionsCard(d)+settings;
   $("#sw").onclick=()=>setSwitch(!on);
   $("#sv").onclick=saveSettings;
+  document.querySelectorAll("[data-period]").forEach(b=>b.onclick=()=>{PERIOD=b.dataset.period;claudePage()});
+  document.querySelectorAll("[data-recent]").forEach(b=>b.onclick=()=>{RECENT=b.dataset.recent==="all"?"all":+b.dataset.recent;claudePage()});
 }
 
 /* The switch asks first. Turning it on does not read anything by itself. */
 async function setSwitch(turnOn){
-  const yes=await ask(turnOn?"Turn on AI reading?":"Turn off AI reading?",turnOn?"Receipts waiting now will be read once the reader is built. Each read costs money.":"Receipts will wait as held. Nothing is sent to Claude until you turn it on again.",{safe:turnOn,ok:turnOn?"Turn on":"Turn off"});
+  const yes=await ask(turnOn?"Turn on AI reading?":"Turn off AI reading?",turnOn?"Receipts can now be read with Read with AI. Each read costs money.":"Read with AI will be blocked until you turn it on again. Nothing is sent to Claude while it is off.",{safe:turnOn,ok:turnOn?"Turn on":"Turn off"});
   if(!yes)return;
   if(await W(sb.from("app_settings").update({ai_enabled:turnOn}).eq("app_settings_id",AI.app_settings_id))){msg(turnOn?"AI reading is on.":"AI reading is off.");claudePage()}
 }
