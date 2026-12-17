@@ -37,6 +37,7 @@ const HINTS={learned:"Matched from your past choices",code:"Matched by item code
 async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,"0")).join("")}
 
 function scanPage(){
+  openId=null;
   $("#app").innerHTML=I("Photograph a receipt, or upload a file. It is saved straight away and waits until its order details are entered.")+
   `<div class="card"><h2>Add a receipt</h2><p class="m">On a phone this opens the camera. On a computer it opens a file picker, or drag a file onto the box. JPG, PNG or PDF, up to 10 MB.</p>
    <div id="drop" class="drop"><p><button class="pri" id="pick">Take a photo or choose a file</button></p><p class="m">or drop a receipt here</p></div>
@@ -85,8 +86,11 @@ async function heldList(){
 }
 
 /* Show the saved file (short-lived link) and the details form. */
+let openId=null;   /* the receipt whose details are open now; pressing its button again closes them */
 async function openReceipt(id){
   if(!CAN_REVIEW())return;
+  if(openId===String(id)){openId=null;$("#rv").innerHTML="";return}
+  openId=String(id);
   const {data:r,error}=await sb.from("receipts").select("receipt_id,storage_path_original,input_type,status").eq("receipt_id",id).maybeSingle();
   if(error||!r||r.status!=="pending")return msg("That receipt is not waiting any more.",1);
   const link=await sb.storage.from(BUCKET).createSignedUrl(r.storage_path_original,600);
