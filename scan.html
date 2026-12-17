@@ -127,7 +127,7 @@ async function review(rid){
      <label>Quantity<input type="number" step="any" min="0" class="r-q" value="1"></label>
      <label>Unit price<input type="number" step="any" min="0" class="r-p"></label></div>
      <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label></div></div>`;
-  $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Order details</h2><div class="g">
+  $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Read the receipt</h2><p><button id="rdai">Read with AI</button></p><p class="m" id="rdm">Fills the form below from the receipt. Check every field before you press Save order.</p></div><div class="card"><h2>Order details</h2><div class="g">
     <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
     <label id="snl" style="display:none">New supplier name<input id="sn"></label>
     <p class="m" id="snh" style="display:none;color:var(--w)"></p>
@@ -162,6 +162,37 @@ async function review(rid){
   const addLine=()=>{linesEl.insertAdjacentHTML("beforeend",lineHTML());wireLine(linesEl.lastElementChild)};
   addLine();
   $("#addl").onclick=addLine;
+  /* READ WITH AI: the reader reads this receipt and the form is filled from its answer. Nothing is saved here;
+     the person checks every field and presses Save order. Unit price is line total / quantity when only the line total is printed. */
+  const setv=(sel,v)=>{if(v!==null&&v!==undefined&&v!=="")$(sel).value=String(v)};
+  $("#rdai").onclick=async()=>{
+    const b=$("#rdai");b.disabled=true;$("#rdm").textContent="Reading the receipt. This can take a few seconds...";
+    const {data,error}=await sb.functions.invoke("read-receipt",{body:{receipt_id:Number(rid)}});
+    b.disabled=false;
+    if(error||!data||!data.ok){
+      let t="The receipt could not be read. Enter it by hand.";
+      try{const j=await error.context.json();if(j&&j.error)t=j.error}catch(e){}
+      $("#rdm").textContent=t;return}
+    const f=data.form||{};
+    setv("#on2",f.order_number);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(f.order_date||""))$("#od2").value=f.order_date;
+    setv("#shp",f.shipping);setv("#tax",f.tax);
+    /* discounts are negative amounts in the "Other fees" box, so the shipping and order discounts go there */
+    setv("#fee",Math.round(((+f.other_fees||0)+(+f.shipping_discount||0)+(+f.discount_total||0))*100)/100);
+    linesEl.innerHTML="";
+    const ls=Array.isArray(f.lines)&&f.lines.length?f.lines:[null];
+    ls.forEach(l=>{addLine();const c=linesEl.lastElementChild;if(!l)return;
+      c.querySelector(".r-d").value=l.description||"";
+      c.querySelector(".r-code").value=l.item_code||"";
+      c.querySelector(".r-q").value=l.quantity??1;
+      let p=l.unit_price;
+      if((p===null||p===undefined)&&l.line_total!=null&&+l.quantity>0)p=Math.round(l.line_total/l.quantity*10000)/10000;
+      if(p!==null&&p!==undefined)c.querySelector(".r-p").value=p;
+      c._apply&&c._apply()});
+    const bad=(data.checks||[]).filter(c=>!c.ok);
+    $("#rdm").textContent="Read with "+data.model+". "+(bad.length?"Check these before saving: "+bad.map(c=>c.detail).join("; ")+". ":"All arithmetic checks passed. ")+
+      (f.notes?"Reader note: "+f.notes+" ":"")+"Seller on the receipt: "+(f.seller||f.store||"not printed")+". Pick the supplier and the SKUs yourself.";
+  };
   /* PLAN 7.1 step 3: similar existing supplier names are shown, never picked. */
   $("#sn").oninput=()=>{const t=$("#sn").value.trim(),h=$("#snh");const m=t?S.sup.filter(x=>score(t,x.name)>=.5):[];
     h.textContent=m.length?"Similar supplier already saved: "+m.map(x=>x.name).join(", ")+". Choose it above instead if it is the same one.":"";h.style.display=m.length?"":"none"};

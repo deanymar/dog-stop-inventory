@@ -400,6 +400,22 @@ await T('scan: drag and drop uploads the same way as the picker',async()=>{
  const ev2=new w.Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(ev2,'dataTransfer',{value:{files:[bad]}});dz.dispatchEvent(ev2);await sleep(60);
  ok('a dropped file of the wrong type is refused',/not allowed/.test(w.msgText()),w.msgText());
 });
+await T('scan: Read with AI fills the form from the reader and saves nothing',async()=>{
+ const d={receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
+  __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[{check:'subtotal',ok:false,detail:'lines and discounts against the printed subtotal'}],form:{order_number:'112-1',order_date:'2026-11-15',shipping:2.99,tax:9.08,shipping_discount:-2.99,seller:'Ten West',notes:'check the item',lines:[{description:'Disinfectant',item_code:'B0X',quantity:2,line_total:110.18}]}}};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
+ w.q('#rdai').click();await sleep(120);
+ ok('the reader is called for this receipt only',w.calls().some(x=>x.t==='fn'&&x.op==='read-receipt'&&x.p.receipt_id===5));
+ ok('the reader fills the order number and order date',w.q('#on2').value==='112-1'&&w.q('#od2').value==='2026-11-15',w.q('#on2').value+' '+w.q('#od2').value);
+ ok('the reader fills shipping and tax, and the shipping discount goes to the discounts box',w.q('#shp').value==='2.99'&&w.q('#tax').value==='9.08'&&w.q('#fee').value==='-2.99');
+ ok('the item is filled with the unit price worked out as line total / quantity',w.q('.r-d').value==='Disinfectant'&&w.q('.r-q').value==='2'&&w.q('.r-p').value==='55.09',w.q('.r-p').value);
+ ok('a failed check is named on screen before saving',/lines and discounts against the printed subtotal/.test(w.q('#rdm').textContent),w.q('#rdm').textContent);
+ ok('the seller is shown; the supplier is not picked for you',/Ten West/.test(w.q('#rdm').textContent)&&w.q('#sup').value==='');
+ ok('reading saves nothing: no order and no receipt update',!w.calls().some(x=>x.t==='orders'&&x.op==='insert')&&!w.calls().some(x=>x.t==='receipts'&&x.op==='update'));
+ const f=await page('scan.html',{...d,__fnerr:'That receipt was not found.',__fnstatus:404});await sleep(40);f.q('[data-r="5"]').click();await sleep(120);
+ f.q('#rdai').click();await sleep(120);
+ ok('a reader error is shown in plain words and the form stays empty',/not found/.test(f.q('#rdm').textContent)&&f.q('#on2').value==='',f.q('#rdm').textContent);
+});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};
