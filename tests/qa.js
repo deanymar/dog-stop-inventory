@@ -400,6 +400,15 @@ await T('scan: drag and drop uploads the same way as the picker',async()=>{
  const ev2=new w.Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(ev2,'dataTransfer',{value:{files:[bad]}});dz.dispatchEvent(ev2);await sleep(60);
  ok('a dropped file of the wrong type is refused',/not allowed/.test(w.msgText()),w.msgText());
 });
+await T('scan: a free-shipping credit cancels shipping, it does not lower the unit price',async()=>{
+ const d={suppliers:[{supplier_id:1,name:'Ten West Pet Supply'}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'png',status:'pending',read_state:'read',storage_path_original:'2026/12/x.png'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);w.set(w.q('#sup'),'1');
+ w.set(w.q('#on2'),'112-TEST-1');w.set(w.q('#od2'),'2026-12-10');w.set(w.q('#shp'),'2.99');w.set(w.q('#fee'),'-2.99');w.set(w.q('#tax'),'9.08');
+ w.set(w.q('.r-d'),'Disinfectant');w.set(w.q('.r-s'),'1');w.set(w.q('.r-q'),'2');w.set(w.q('.r-p'),'55.09');
+ w.q('#sv2').click();await sleep(300);
+ const ls=(w.calls().find(x=>x.t==='order_lines'&&x.op==='insert')||{}).p||[];const l=ls[0]||{};
+ ok('unit price stays 55.09 and freight is 0 when shipping is credited',ls.length===1&&Math.abs(l.unit_price-55.09)<1e-9&&Math.abs(l.unit_freight)<1e-9,JSON.stringify(ls)+' '+w.msgText());
+});
 await T('scan: Read with AI fills the form from the reader and saves nothing',async()=>{
  const d={receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
   __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[{check:'subtotal',ok:false,detail:'lines and discounts against the printed subtotal'}],form:{order_number:'112-1',order_date:'2026-11-15',shipping:2.99,tax:9.08,shipping_discount:-2.99,seller:'Ten West',notes:'check the item',lines:[{description:'Disinfectant',item_code:'B0X',quantity:2,line_total:110.18}]}}};

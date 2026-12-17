@@ -278,7 +278,9 @@ async function review(rid){
     const w=L.map((l,i)=>tot>0?lineVal[i]/tot:l.q/qs);
     const split=amt=>{const parts=w.map(x=>Math.round(amt*x));const diff=amt-parts.reduce((a,b)=>a+b,0);
       if(diff){let big=0;w.forEach((x,i)=>{if(x>w[big])big=i});parts[big]+=diff}return parts};
-    const SH=split(shpC),TX=split(taxC),FE=split(feeC);
+    /* A credit (negative fee, such as a free-shipping credit) is taken off shipping first, so freight is not overstated and the unit price is not reduced. Only what is left over reduces the unit price. */
+    let shpN=shpC,feeN=feeC;if(feeN<0&&shpN>0){const use=Math.min(shpN,-feeN);shpN-=use;feeN+=use}
+    const SH=split(shpN),TX=split(taxC),FE=split(feeN);
     const on=$("#on2").value.trim()||((sname||"R").replace(/[^A-Za-z0-9]+/g,"").slice(0,10)+"-"+date.replace(/-/g,"")+"-"+String(Date.now()).slice(-4));
     const o=await Q(sb.from("orders").insert({order_number:on,supplier_id:+sid,site_id:+$("#si2").value,order_date:date,receipt_id:rid}).select().single(),{dup:"Order "+on+" already exists for this supplier."});
     if(!o)return fail();
