@@ -462,6 +462,16 @@ await T('scan: a 100% supplier match is picked for the person, anything less is 
  w.q('#rdai').click();await sleep(120);
  ok('an exact supplier match is picked and says so',w.q('#sup').value==='2'&&/100%/.test(w.q('#suph').textContent),w.q('#suph').textContent);
 });
+await T('scan: a supplier with only generic words in common is not suggested; a close spelling match is',async()=>{
+ const base=(seller,name)=>({suppliers:[{supplier_id:2,name:name}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
+  __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[],form:{seller:seller,lines:[{description:'Thing',quantity:1,unit_price:4}]}}});
+ const w=await page('scan.html',base('Test Pet Supply Co (fictional)','LOGQA Ten West Pet Supply'));await sleep(40);w.q('[data-r="5"]').click();await sleep(120);
+ w.q('#rdai').click();await sleep(120);
+ ok('Test Pet Supply Co is not offered LOGQA Ten West Pet Supply (65% was too low to show)',!w.q('#suph .cand')&&w.q('#sup').value==='',w.q('#suph').textContent);
+ const v=await page('scan.html',base('Ten Wset Pet Supply','Ten West Pet Supply'));await sleep(40);v.q('[data-r="5"]').click();await sleep(120);
+ v.q('#rdai').click();await sleep(120);
+ ok('a close spelling match (Ten Wset) is still offered, not picked',!!v.q('#suph .cand')&&v.q('#sup').value==='',v.q('#suph').textContent);
+});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};
