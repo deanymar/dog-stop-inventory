@@ -24,7 +24,7 @@ Open https://api.slack.com/apps and choose the app that posts the alerts.
 ## Supabase secrets (one time, never in files or chat)
 In Supabase: Edge Functions > Secrets. Add:
 - `SLACK_SIGNING_SECRET`: from the app's **Basic Information** page, "Signing Secret".
-- `SLACK_BOT_TOKEN`: already set for alerts. Do not change it.
+- `SLACK_BOT_TOKEN`: already set for alerts, so nothing to copy. After the reinstall, open **OAuth & Permissions** and check the Bot User OAuth Token. If it has changed, replace the secret of the same name with the new value. Never paste a token into chat or a file.
 
 ## Where to change things later
 - **Which channel**: the alert channel setting on the dashboard (no code change).
