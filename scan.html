@@ -280,7 +280,12 @@ async function review(rid){
       if(diff){let big=0;w.forEach((x,i)=>{if(x>w[big])big=i});parts[big]+=diff}return parts};
     /* A credit (negative fee, such as a free-shipping credit) is taken off shipping first, so freight is not overstated and the unit price is not reduced. Only what is left over reduces the unit price. */
     let shpN=shpC,feeN=feeC;if(feeN<0&&shpN>0){const use=Math.min(shpN,-feeN);shpN-=use;feeN+=use}
-    const SH=split(shpN),TX=split(taxC),FE=split(feeN);
+    /* D69: tax per line = (the line's item cost + its share of shipping) x TAX_RATE, rounded to the cent.
+       Shipping shares come from split() above, so they are each line's share of the item cost. The printed tax is only compared, never used. */
+    const TAX_RATE=0.0825;
+    const SH=split(shpN),FE=split(feeN);
+    const TX=L.map((l,i)=>Math.round((Math.round(l.q*l.p*100)+SH[i])*TAX_RATE));
+    const taxCalc=TX.reduce((a,b)=>a+b,0);
     const on=$("#on2").value.trim()||((sname||"R").replace(/[^A-Za-z0-9]+/g,"").slice(0,10)+"-"+date.replace(/-/g,"")+"-"+String(Date.now()).slice(-4));
     const o=await Q(sb.from("orders").insert({order_number:on,supplier_id:+sid,site_id:+$("#si2").value,order_date:date,receipt_id:rid}).select().single(),{dup:"Order "+on+" already exists for this supplier."});
     if(!o)return fail();
@@ -290,7 +295,7 @@ async function review(rid){
     if(rcv){const ok=await W(sb.from("inventory_records").insert(L.map(l=>({order_id:o.order_id,sku_id:l.sku_id,arrival_date:ard,quantity_received:l.q}))));
       if(!ok){msg("The order was saved, but its deliveries were not. Record them on the site page.",1);return}}
     const done=await sb.from("receipts").update({status:"approved",supplier_id:+sid}).eq("receipt_id",rid);
-    msg("Order "+on+" saved"+(rcv?" and marked received.":".")+(done.error?" The receipt could not be marked as done. Tell Dean.":""),!!done.error);
+    msg("Order "+on+" saved"+(rcv?" and marked received.":".")+(taxCalc!==taxC?" Tax calculated per line is $"+(taxCalc/100).toFixed(2)+"; the receipt shows $"+(taxC/100).toFixed(2)+". Check it.":"")+(done.error?" The receipt could not be marked as done. Tell Dean.":""),!!done.error||taxCalc!==taxC);
     /* LEARNING (silent): remember what the receipt called each item, for this supplier. Never blocks saving. */
     try{const am={};FIN.forEach(f=>{[nk(f.desc),f.code&&nk(f.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:+sid,alias:a,sku_id:f.sku_id}})});
       const ar=Object.keys(am).map(k=>am[k]);if(ar.length)await sb.from("item_aliases").upsert(ar,{onConflict:"supplier_id,alias"});}catch(e){}
