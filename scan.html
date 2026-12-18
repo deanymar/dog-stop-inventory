@@ -295,6 +295,8 @@ async function review(rid){
     if(rcv){const ok=await W(sb.from("inventory_records").insert(L.map(l=>({order_id:o.order_id,sku_id:l.sku_id,arrival_date:ard,quantity_received:l.q}))));
       if(!ok){msg("The order was saved, but its deliveries were not. Record them on the site page.",1);return}}
     const done=await sb.from("receipts").update({status:"approved",supplier_id:+sid}).eq("receipt_id",rid);
+    /* Close the "Review receipt" task that a Slack post created for this receipt (migration 023). Never blocks saving. */
+    const tk=await sb.from("pending_tasks").update({status:"done",completed_order_id:o.order_id,completed_at:new Date().toISOString()}).eq("receipt_id",rid).eq("status","open");if(tk.error)console.error(tk.error);
     msg("Order "+on+" saved"+(rcv?" and marked received.":".")+(taxCalc!==taxC?" Tax calculated per line is $"+(taxCalc/100).toFixed(2)+"; the receipt shows $"+(taxC/100).toFixed(2)+". Check it.":"")+(done.error?" The receipt could not be marked as done. Tell Dean.":""),!!done.error||taxCalc!==taxC);
     /* LEARNING (silent): remember what the receipt called each item, for this supplier. Never blocks saving. */
     try{const am={};FIN.forEach(f=>{[nk(f.desc),f.code&&nk(f.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:+sid,alias:a,sku_id:f.sku_id}})});
