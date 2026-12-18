@@ -33,7 +33,7 @@ const oneLine=s=>{s=String(s);return s.length>8?s.slice(0,8)+"…":s};
 async function historyPage(){
   $("#app").innerHTML=I("Every order placed. Click an order to see its lines, costs and deliveries.")+`<div class="bar"><input id="hq" placeholder="Search order number"><select id="hs"><option value="">All suppliers</option>${opt(S.sup,"supplier_id","name")}</select><select id="hst"><option value="">Any status</option><option>Not received</option><option>Partly received</option><option>Received</option><option>Closed</option></select><button id="hrs">Reset filters</button><button id="hx" class="noprint">Export to Excel</button></div><div id="hl">Loading…</div>`;
   // Orders newest first, limited to 500. Lines come embedded (orders -> order_lines is a real database link).
-  const od=await Q(sb.from("orders").select("order_id,order_number,supplier_id,site_id,order_date,closed_at,close_reason_id,order_lines(sku_id,quantity_ordered,unit_price,unit_freight,unit_duty,unit_other,landed_unit_cost,line_spend)").order("order_date",{ascending:false}).limit(500))||[];
+  const od=await Q(sb.from("orders").select("order_id,order_number,supplier_id,site_id,order_date,closed_at,close_reason_id,receipt_id,order_lines(sku_id,quantity_ordered,unit_price,unit_freight,unit_duty,unit_other,landed_unit_cost,line_spend)").order("order_date",{ascending:false}).limit(500))||[];
   const ids=od.map(o=>o.order_id);
   // Deliveries are fetched SEPARATELY with .in(order_id, ids). WHY [P3-P4]: my fix-up prompt replaced the direct
   // link inventory_records -> orders with a link to order_lines, so embedding orders inside deliveries stopped
@@ -114,8 +114,8 @@ async function historyPage(){
     $("#hl").innerHTML=f.length?`<div class="card" style="padding:0;overflow-x:auto"><table><tr><th>Order number</th><th>Supplier</th><th>Site</th><th>Order date</th><th>Total</th><th>Status</th><th>Lead time</th><th></th></tr>${f.map(r=>{
       const d=r.fa?Math.round((new Date(r.fa)-new Date(r.o.order_date))/864e5)+" days":"—";
       const ln=r.o.order_lines.map((l,i)=>`<tr><td>${H(skuName(l.sku_id))}</td><td>${l.quantity_ordered}</td><td>${r.got[i]}</td><td>${unit(l.unit_price)}</td><td>${unit(l.unit_freight)}</td><td>${unit(l.unit_duty)}</td><td>${unit(l.unit_other)}</td><td>${unit(l.landed_unit_cost)}</td><td>${money(l.line_spend)}</td><td><button class="ed" data-o="${r.o.order_id}" data-s="${l.sku_id}" title="Edit line" aria-label="Edit line">${EDIT}</button></td></tr>`).join("");
-      return`<tr class="hr" data-id="${r.o.order_id}" style="cursor:pointer"><td class="onum" title="${H(r.o.order_number)}"><b>${H(oneLine(r.o.order_number))}</b></td><td>${H(nm(S.sup,"supplier_id",r.o.supplier_id,"name"))}</td><td>${H(nm(S.sites,"site_id",r.o.site_id,"name"))}</td><td>${r.o.order_date}</td><td>${money(r.tot)}</td><td>${r.st}${r.o.closed_at?`<br><small class="m">${H(why(r.o.close_reason_id))}</small>`:""}</td><td>${d}</td><td>${r.o.closed_at?"":`<button class="xcl" data-i="${r.o.order_id}" data-n="order ${H(r.o.order_number)}" title="Close order" aria-label="Close order">${TRASH}</button>`}</td></tr><tr id="d${r.o.order_id}" style="display:none"><td colspan="8" style="background:var(--bg)"><p class="m" style="margin:0 0 6px">Full order number: <b>${H(r.o.order_number)}</b></p><table><tr><th>SKU</th><th>Ordered</th><th>Received</th><th>Unit price (each)</th><th>Freight (each)</th><th>Duty/tax (each)</th><th>Other (each)</th><th>Landed cost (each)</th><th>Line total</th><th></th></tr>${ln}</table></td></tr>`}).join("")}</table></div>`:'<p class="m">No orders match.</p>';
-    document.querySelectorAll(".hr").forEach(t=>t.onclick=()=>{const x=$("#d"+t.dataset.id);x.style.display=x.style.display==="none"?"table-row":"none"});bindClose();bindEdit();
+      return`<tr class="hr" data-id="${r.o.order_id}" style="cursor:pointer"><td class="onum" title="${H(r.o.order_number)}"><b>${H(oneLine(r.o.order_number))}</b></td><td>${H(nm(S.sup,"supplier_id",r.o.supplier_id,"name"))}</td><td>${H(nm(S.sites,"site_id",r.o.site_id,"name"))}</td><td>${r.o.order_date}</td><td>${money(r.tot)}</td><td>${r.st}${r.o.closed_at?`<br><small class="m">${H(why(r.o.close_reason_id))}</small>`:""}</td><td>${d}</td><td>${r.o.closed_at?"":`<button class="xcl" data-i="${r.o.order_id}" data-n="order ${H(r.o.order_number)}" title="Close order" aria-label="Close order">${TRASH}</button>`}</td></tr><tr id="d${r.o.order_id}" style="display:none"><td colspan="8" style="background:var(--bg)"><p class="m" style="margin:0 0 6px">Full order number: <b>${H(r.o.order_number)}</b></p><table><tr><th>SKU</th><th>Ordered</th><th>Received</th><th>Unit price</th><th>Freight</th><th>Duty/tax</th><th>Other</th><th>Landed cost</th><th>Line total</th><th></th></tr>${ln}</table>${r.o.receipt_id?`<p style="margin:10px 0 0"><button class="vr" data-r="${r.o.receipt_id}" data-o="${r.o.order_id}">View receipt</button></p><div id="rc${r.o.order_id}"></div>`:'<p class="m" style="margin:10px 0 0">No receipt is linked to this order.</p>'}</td></tr>`}).join("")}</table></div>`:'<p class="m">No orders match.</p>';
+    document.querySelectorAll(".hr").forEach(t=>t.onclick=()=>{const x=$("#d"+t.dataset.id);x.style.display=x.style.display==="none"?"table-row":"none"});bindClose();bindEdit();bindReceipt();
   };
   // Reset filters button (QA 15.9, Nov 19-20).
   $("#hrs").onclick=()=>{$("#hq").value="";$("#hs").value="";$("#hst").value="";draw()};
@@ -125,6 +125,19 @@ async function historyPage(){
  * Boot the page.
  */
 start("history",historyPage);
+
+/* View receipt: opens the stored file for this order's receipt in a signed link that lasts 10 minutes. Staff can read receipt files under the storage rules (migration 018). */
+function bindReceipt(){
+  document.querySelectorAll(".vr").forEach(b=>b.onclick=async()=>{
+    const box=$("#rc"+b.dataset.o);box.innerHTML='<p class="m">Loading the receipt…</p>';
+    const {data:r,error}=await sb.from("receipts").select("receipt_id,storage_path_original,input_type").eq("receipt_id",b.dataset.r).maybeSingle();
+    if(error||!r||!r.storage_path_original){box.innerHTML='<p class="m">The receipt could not be read. Try again, or check it on the Scan receipt page.</p>';return}
+    const link=await sb.storage.from("receipts").createSignedUrl(r.storage_path_original,600);
+    const url=link.data&&link.data.signedUrl;
+    if(!url){box.innerHTML='<p class="m">The receipt file could not be opened.</p>';return}
+    box.innerHTML=`<div class="card" style="margin-top:10px">${r.input_type==="pdf"?`<p><a href="${H(url)}" target="_blank" rel="noopener">Open the receipt PDF in a new tab</a></p>`:`<img src="${H(url)}" alt="The receipt" style="max-width:100%;height:auto;border-radius:8px">`}</div>`;
+  });
+}
 </script>
 </body>
 </html>
