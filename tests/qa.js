@@ -409,6 +409,19 @@ await T('scan: a free-shipping credit cancels shipping, it does not lower the un
  const ls=(w.calls().find(x=>x.t==='order_lines'&&x.op==='insert')||{}).p||[];const l=ls[0]||{};
  ok('unit price stays 55.09 and freight is 0 when shipping is credited',ls.length===1&&Math.abs(l.unit_price-55.09)<1e-9&&Math.abs(l.unit_freight)<1e-9,JSON.stringify(ls)+' '+w.msgText());
 });
+await T('scan: tax is worked out per line on items plus shipping share (D69)',async()=>{
+ const d={skus:[{sku_id:1,sku_code:'TEST-1',description:'Disinfectant',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Chew toy',unit_of_measure:'each'},{sku_id:3,sku_code:'TEST-3',description:'Puppy pads',unit_of_measure:'each'}],suppliers:[{supplier_id:1,name:'Ten West Pet Supply'}],receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'png',status:'pending',read_state:'read',storage_path_original:'2026/12/x.png'}]};
+ const w=await page('scan.html',d);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);w.set(w.q('#sup'),'1');
+ w.set(w.q('#on2'),'TEST-D69');w.set(w.q('#od2'),'2026-12-10');w.set(w.q('#shp'),'4.99');w.set(w.q('#fee'),'0');w.set(w.q('#tax'),'6.83');
+ w.set(w.q('.r-d'),'Disinfectant');w.set(w.q('.r-s'),'1');w.set(w.q('.r-q'),'2');w.set(w.q('.r-p'),'18.50');
+ w.q('#addl').click();const l2=w.qa('.li')[1];w.set(l2.querySelector('.r-d'),'Chew toy');w.set(l2.querySelector('.r-s'),'2');w.set(l2.querySelector('.r-q'),'3');w.set(l2.querySelector('.r-p'),'6.25');
+ w.q('#addl').click();const l3=w.qa('.li')[2];w.set(l3.querySelector('.r-d'),'Puppy pads');w.set(l3.querySelector('.r-s'),'3');w.set(l3.querySelector('.r-q'),'1');w.set(l3.querySelector('.r-p'),'22');
+ w.q('#sv2').click();await sleep(300);
+ const ls=(w.calls().find(x=>x.t==='order_lines'&&x.op==='insert')||{}).p||[];
+ const tax=ls.reduce((a,l)=>a+Math.round(l.unit_duty*l.quantity_ordered*100),0);
+ const fr=ls.reduce((a,l)=>a+Math.round(l.unit_freight*l.quantity_ordered*100),0);
+ ok('line taxes are 3.25, 1.65 and 1.93 and add to 6.83; shipping adds to 4.99',ls.length===3&&tax===683&&fr===499,JSON.stringify(ls.map(l=>[l.unit_duty,l.unit_freight,l.quantity_ordered]))+' '+w.msgText());
+});
 await T('scan: Read with AI fills the form from the reader and saves nothing',async()=>{
  const d={receipts:[{receipt_id:5,created_at:'2026-12-16T12:00:00Z',input_type:'jpg',status:'pending',read_state:'held',storage_path_original:'2026/12/x.jpg'}],
   __fnresp:{ok:true,model:'claude-haiku-5-5',checks:[{check:'subtotal',ok:false,detail:'lines and discounts against the printed subtotal'}],form:{order_number:'112-1',order_date:'2026-11-15',shipping:2.99,tax:9.08,shipping_discount:-2.99,seller:'Ten West',notes:'check the item',lines:[{description:'Disinfectant',item_code:'B0X',quantity:2,line_total:110.18}]}}};
