@@ -477,6 +477,11 @@ await T('slack receipts: saving closes the review task, and the Tasks page sends
  ok('saving a receipt closes its open review task (pending_tasks by receipt_id)',/pending_tasks"\)\.update\(\{status:"done"[\s\S]{0,200}\.eq\("receipt_id",rid\)\.eq\("status","open"\)/.test(sc));
  ok('a receipt task shows Review receipt and opens scan.html, not log.html',/x\.receipt_id\?`<button data-scan="1" class="pri">Review receipt<\/button>`/.test(tk)&&/\[data-scan\][\s\S]{0,80}scan\.html/.test(tk));
  ok('the Slack function checks the signature before doing anything',fs.readFileSync(root+'supabase/functions/slack-receipt/index.ts','utf8').includes('if (!(await signatureOk(req, raw)))'))});
+await T('slack check: a Check Slack button on scan.html runs the read-only slack-status function',async()=>{
+ const sc=fs.readFileSync(root+'scan.html','utf8');
+ ok('the button calls slack-status and lists OK or FIX lines',/id="slk">Check Slack</.test(sc)&&/invoke\("slack-status"/.test(sc)&&/r\.ok\?"OK    ":"FIX   "/.test(sc));
+ ok('the check does not post to Slack from the page',!/chat\.postMessage/.test(sc));
+ ok('the slack-status function checks the caller is an admin or purchaser',/\["admin",\s*"purchaser"\]\.includes\(prof\.role\)/.test(fs.readFileSync(root+'supabase/functions/slack-status/index.ts','utf8')))});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};

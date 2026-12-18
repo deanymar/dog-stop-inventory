@@ -43,9 +43,17 @@ function scanPage(){
    <div id="drop" class="drop"><p><button class="pri" id="pick">Take a photo or choose a file</button></p><p class="m">or drop a receipt here</p></div>
    <input type="file" id="rf" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden>
    <p class="m" id="up" role="status"></p></div>
+   <div class="card"><h2>Slack receipts</h2><p class="m">Checks the Slack connection. It sends nothing to the channel.</p>
+   <p><button id="slk">Check Slack</button></p><p class="m" id="slkr" role="status"></p></div>
    <div class="card"><h2>Waiting for details</h2><div id="held"><p class="m">Loading...</p></div></div><div id="rv"></div>`;
   $("#pick").onclick=()=>$("#rf").click();
   $("#rf").onchange=()=>onFile();
+  /* CHECK SLACK: asks the slack-status function for read-only checks and lists each one as OK or FIX, like the People page Setup check. */
+  $("#slk").onclick=async()=>{const b=$("#slk"),out=$("#slkr");b.disabled=true;out.textContent="Checking…";
+    const {data,error}=await sb.functions.invoke("slack-status",{body:{}});b.disabled=false;
+    if(error||!data||!data.rows){out.textContent="";return msg("The Slack check could not run. Try again, or check the function in Supabase.",1)}
+    out.textContent="";
+    await ask("Slack check",data.rows.map(r=>(r.ok?"OK    ":"FIX   ")+r.name+(!r.ok&&r.hint?"\n         -> "+r.hint:"")).join("\n"),{info:true,ok:"Close"})};
   /* DRAG AND DROP: the same checks and upload as the picker. Ignored while a file is already being saved. */
   const dz=$("#drop");
   dz.ondragover=e=>{e.preventDefault();if(!$("#pick").disabled)dz.classList.add("over")};
