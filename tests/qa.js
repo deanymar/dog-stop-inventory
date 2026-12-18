@@ -629,7 +629,8 @@ await T('order date rules',async()=>{const l=fs.readFileSync(root+'log.html','ut
 await T('order history keeps order numbers on one line',async()=>{const h=fs.readFileSync(root+'history.html','utf8'),c=fs.readFileSync(root+'style.css','utf8');
  ok('order numbers are cut to 8 characters in the table with the full number as a tooltip',/title="\$\{H\(r\.o\.order_number\)\}"><b>\$\{H\(oneLine\(r\.o\.order_number\)\)\}/.test(h)&&/s\.length>8\?s\.slice\(0,8\)\+"…":s/.test(h));
  ok('the opened row shows the full order number',/Full order number: <b>\$\{H\(r\.o\.order_number\)\}<\/b>/.test(h));
- ok('table order numbers do not wrap',/\.onum\{white-space:nowrap\}/.test(c))});
+ ok('table order numbers do not wrap',/\.onum\{white-space:nowrap\}/.test(c))
+ ok('View receipt button turns into Close receipt and closes the receipt when clicked again',/b\.textContent="Close receipt"/.test(h)&&/box\.dataset\.open==="1"\)\{box\.innerHTML="";box\.dataset\.open="";b\.textContent="View receipt"/.test(h))});
 await T('task supplier and order date',async()=>{const t=fs.readFileSync(root+'tasks.html','utf8'),l=fs.readFileSync(root+'log.html','utf8'),m=fs.readFileSync(root+'supabase/migrations/016_pending_tasks_supplier_and_order_date.sql','utf8');
  ok('migration 016 adds optional supplier_id (linked to suppliers) and order_date to pending_tasks',/add column if not exists supplier_id bigint references public\.suppliers\(supplier_id\), add column if not exists order_date date/.test(m));
  ok('Add task saves the supplier as an ID and the order date',/supplier_id:\$\("#tsu"\)\.value\|\|null,order_date:\$\("#tod"\)\.value\|\|null/.test(t));

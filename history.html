@@ -129,12 +129,16 @@ start("history",historyPage);
 /* View receipt: opens the stored file for this order's receipt in a signed link that lasts 10 minutes. Staff can read receipt files under the storage rules (migration 018). */
 function bindReceipt(){
   document.querySelectorAll(".vr").forEach(b=>b.onclick=async()=>{
-    const box=$("#rc"+b.dataset.o);box.innerHTML='<p class="m">Loading the receipt…</p>';
+    const box=$("#rc"+b.dataset.o);
+    /* Toggle: while open, the button closes the receipt again. */
+    if(box.dataset.open==="1"){box.innerHTML="";box.dataset.open="";b.textContent="View receipt";return}
+    box.dataset.open="1";b.textContent="Close receipt";
+    box.innerHTML='<p class="m">Loading the receipt…</p>';
     const {data:r,error}=await sb.from("receipts").select("receipt_id,storage_path_original,input_type").eq("receipt_id",b.dataset.r).maybeSingle();
-    if(error||!r||!r.storage_path_original){box.innerHTML='<p class="m">The receipt could not be read. Try again, or check it on the Scan receipt page.</p>';return}
+    if(error||!r||!r.storage_path_original){box.innerHTML='<p class="m">The receipt could not be read. Try again, or check it on the Scan receipt page.</p>';box.dataset.open="";b.textContent="View receipt";return}
     const link=await sb.storage.from("receipts").createSignedUrl(r.storage_path_original,600);
     const url=link.data&&link.data.signedUrl;
-    if(!url){box.innerHTML='<p class="m">The receipt file could not be opened.</p>';return}
+    if(!url){box.innerHTML='<p class="m">The receipt file could not be opened.</p>';box.dataset.open="";b.textContent="View receipt";return}
     box.innerHTML=`<div class="card" style="margin-top:10px">${r.input_type==="pdf"?`<p><a href="${H(url)}" target="_blank" rel="noopener">Open the receipt PDF in a new tab</a></p>`:`<img src="${H(url)}" alt="The receipt" style="max-width:100%;height:auto;border-radius:8px">`}</div>`;
   });
 }
