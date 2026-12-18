@@ -1,6 +1,8 @@
 /*
  * FILE: supabase/functions/slack-receipt/index.ts   (Supabase Edge Function "slack-receipt")
  * [Dec 17 2026] First version, Phase 7 (PLAN section 7, Slack intake).
+ * [Dec 17 2026] Now listens for channel MESSAGE events (files in a message are receipts; a plain text message gets a short reply). file_shared
+ *   is no longer used. Needs the bot scope channels:history (or groups:history for a private channel) and message.channels subscribed.
  * WHAT: Slack "file_shared" event for a receipt posted in an alert channel. Saves the file to the private receipts bucket, creates a
  *       pending receipt (never read by AI here; the read happens only when someone opens it on scan.html), creates an open task
  *       "Review receipt" in pending_tasks, and replies in the thread: "Receipt saved for review. Total open tasks: N".
@@ -127,6 +129,14 @@ async function processFile(fileId: string, channelId: string) {
   await postThread(channelId, ts, `Receipt saved for review. Total open tasks: ${await openTaskCount()}`);
 }
 
+async function replyText(channelId: string, ts: string) {
+  const ch = await admin.from("alert_recipients").select("recipient_id")
+    .eq("channel", "slack").eq("is_active", true)
+    .or(`slack_channel_id.eq.${channelId},destination.eq.${channelId}`).limit(1);
+  if (ch.error || !ch.data?.length) return;
+  await postThread(channelId, ts, "Got it. To save a receipt, post a photo or PDF of it here.");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
   const raw = await req.text();
@@ -137,10 +147,19 @@ Deno.serve(async (req: Request) => {
   if (body.type === "url_verification") {
     return new Response(JSON.stringify({ challenge: body.challenge }), { headers: { "Content-Type": "application/json" } });
   }
-  if (body.type === "event_callback" && body.event?.type === "file_shared") {
-    const { file_id, channel_id } = body.event;
-    // @ts-ignore EdgeRuntime is provided by the Supabase Edge runtime
-    EdgeRuntime.waitUntil(processFile(file_id, channel_id).catch((e) => console.error("processFile", e)));
+  /* Messages posted in the channel. A message with files is a receipt; a plain text message from a person gets a short reply
+     (so a test message shows the connection works). Bot messages are ignored, so the replies never loop. */
+  if (body.type === "event_callback" && body.event?.type === "message" && !body.event.bot_id && body.event.subtype !== "bot_message") {
+    const ev = body.event;
+    if (Array.isArray(ev.files) && ev.files.length) {
+      for (const f of ev.files) {
+        // @ts-ignore EdgeRuntime is provided by the Supabase Edge runtime
+        EdgeRuntime.waitUntil(processFile(f.id, ev.channel).catch((e) => console.error("processFile", e)));
+      }
+    } else if (!ev.subtype && ev.text) {
+      // @ts-ignore EdgeRuntime is provided by the Supabase Edge runtime
+      EdgeRuntime.waitUntil(replyText(ev.channel, ev.ts).catch((e) => console.error("replyText", e)));
+    }
   }
   return new Response("", { status: 200 });
 });
