@@ -89,10 +89,27 @@ async function heldList(){
   const {data,error}=await sb.from("receipts").select("receipt_id,created_at,input_type").eq("status","pending").order("created_at",{ascending:false});
   if(error){$("#held").innerHTML='<p class="m">The list could not be loaded.</p>';return}
   const rows=data||[];
-  $("#held").innerHTML=rows.length?rows.map(r=>`<p class="bar" style="margin:0 0 8px;justify-content:space-between;flex-wrap:wrap"><span>${H(new Date(r.created_at).toLocaleString())} · ${H(r.input_type)} · Waiting</span>${CAN_REVIEW()?`<button data-r="${H(r.receipt_id)}">${String(r.receipt_id)===openId?"Close details":"Enter details"}</button>`:""}</p>`).join(""):'<p class="m">No receipts waiting.</p>';
+  $("#held").innerHTML=rows.length?rows.map(r=>`<p class="bar" style="margin:0 0 8px;justify-content:space-between;flex-wrap:wrap"><span>${H(new Date(r.created_at).toLocaleString())} · ${H(r.input_type)} · Waiting</span>${CAN_REVIEW()?`<button data-r="${H(r.receipt_id)}">${String(r.receipt_id)===openId?"Close details":"Enter details"}</button>`:""}${role==="admin"?` <button data-d="${H(r.receipt_id)}">Delete</button>`:""}</p>`).join(""):'<p class="m">No receipts waiting.</p>';
   document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>openReceipt(b.dataset.r));
+  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>deleteReceipt(b.dataset.d));
 }
 
+/* DELETE (admins only): removes a waiting receipt, its open tasks and its file. Asks first. Cannot be undone. */
+async function deleteReceipt(id){
+  if(role!=="admin")return;
+  const r=(await sb.from("receipts").select("storage_path_original,input_type,created_at").eq("receipt_id",id).maybeSingle()).data;
+  if(!r)return msg("That receipt is already gone.",1);
+  const t=await sb.from("pending_tasks").select("task_id").eq("receipt_id",id);
+  const n=(t.data||[]).length;
+  if(!await ask("Delete this receipt?","Receipt from "+new Date(r.created_at).toLocaleString()+" ("+r.input_type+"). Its file is deleted"+(n?", and "+n+" open task"+(n>1?"s":"")+" linked to it":"")+". This cannot be undone.",{ok:"Delete"}))return;
+  const tk=await sb.from("pending_tasks").delete().eq("receipt_id",id);
+  if(tk.error){console.error(tk.error);return msg("The receipt could not be deleted. Try again.",1)}
+  const rc=await sb.from("receipts").delete().eq("receipt_id",id).select("receipt_id");
+  if(rc.error||!(rc.data||[]).length){console.error(rc.error);return msg("The receipt could not be deleted. Try again.",1)}
+  await sb.storage.from(BUCKET).remove([r.storage_path_original]);
+  if(openId===String(id)){openId=null;$("#rv").innerHTML=""}
+  msg("Receipt deleted.");heldList();
+}
 /* Show the saved file (short-lived link) and the details form. */
 let openId=null;   /* the receipt whose details are open now; pressing its button again closes them */
 /* The button reads "Close details" on the open receipt and "Enter details" on the others. */

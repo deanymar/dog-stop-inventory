@@ -482,6 +482,11 @@ await T('slack check: a Check Slack button on scan.html runs the read-only slack
  ok('the button calls slack-status and lists OK or FIX lines',/id="slk">Check Slack</.test(sc)&&/invoke\("slack-status"/.test(sc)&&/r\.ok\?"OK    ":"FIX   "/.test(sc));
  ok('the check does not post to Slack from the page',!/chat\.postMessage/.test(sc));
  ok('the slack-status function checks the caller is an admin or purchaser',/\["admin",\s*"purchaser"\]\.includes\(prof\.role\)/.test(fs.readFileSync(root+'supabase/functions/slack-status/index.ts','utf8')))});
+await T('scan: admins can delete a waiting receipt, with a confirmation first',async()=>{
+ const sc=fs.readFileSync(root+'scan.html','utf8');
+ ok('the Delete button shows for admins only',/role==="admin"\?` <button data-d=/.test(sc));
+ ok('delete asks first and says it cannot be undone',/ask\("Delete this receipt\?"[\s\S]{0,300}This cannot be undone/.test(sc));
+ ok('delete removes open tasks, then the receipt, then its file',/pending_tasks"\)\.delete\(\)[\s\S]{0,200}from\("receipts"\)\.delete\(\)[\s\S]{0,200}storage\.from\(BUCKET\)\.remove/.test(sc))});
 await T('scan',async()=>{
  const fakeFile=(t,n)=>({type:t,size:n||3,arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer});
  const upload=async(w,t,n)=>{const inp=w.q('#rf');Object.defineProperty(inp,'files',{value:[fakeFile(t,n)],configurable:true});inp.dispatchEvent(new w.Event('change'));await sleep(150)};
