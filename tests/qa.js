@@ -664,5 +664,9 @@ await T('line checks run on Add line',async()=>{const l=fs.readFileSync(root+'lo
  ok('Add line is async so the confirmation can wait for the answer',/\$\("#al"\)\.onclick=async\(\)=>/.test(l));
  ok('a negative cost is refused in words, naming the field',/cannot be negative\. Enter 0 or more\./.test(l)&&/"Unit duty\/tax"/.test(l));
  ok('a quantity over 150 and a unit price under 1 on a quantity over 1 ask before adding',/qn>150&&!\(await ask/.test(l)&&/qn>1&&pn<1/.test(l)&&/ok:"Add line"/.test(l))});
+await T('ordered date follows the receipt (scan.html)',async()=>{const sc=fs.readFileSync(root+'scan.html','utf8');
+ ok('a good read puts the printed order date on the task, or today when none is printed',/const od=\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(f\.order_date\|\|""\)\?f\.order_date:todayCentral\(\);[\s\S]{0,120}setTaskDate\(rid,od\)/.test(sc));
+ ok('a failed read puts today (Chicago) on the task',/setTaskDate\(rid,todayCentral\(\)\);\s*\$\("#rdm"\)\.textContent=t;return\}/.test(sc)&&/timeZone:"America\/Chicago"/.test(sc));
+ ok('saving the order writes the form date to the task it closes',/completed_at:new Date\(\)\.toISOString\(\),order_date:date\}\)/.test(sc))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

@@ -32,6 +32,10 @@ const BUCKET="receipts", MAX_BYTES=10*1024*1024;
 const FILE_TYPES={"image/jpeg":{ext:"jpg",input:"jpg"},"image/png":{ext:"png",input:"png"},"application/pdf":{ext:"pdf",input:"pdf"}};
 const CAN_REVIEW=()=>role==="admin"||role==="purchaser";
 const HINTS={learned:"Matched from your past choices",code:"Matched by item code",guess:"Similar SKUs found. Pick one, or choose + New SKU",new:"Not found"};
+/* Today's date in Chicago (business dates, README 4), not the browser's or UTC's date. Used when a receipt cannot be read. */
+const todayCentral=()=>new Date().toLocaleDateString("en-CA",{timeZone:"America/Chicago"});
+/* Puts the order date on this receipt's open "Review receipt" task, so the Tasks page shows it. A failure is logged, never blocks reading. */
+async function setTaskDate(rid,d){const r=await sb.from("pending_tasks").update({order_date:d}).eq("receipt_id",rid).eq("status","open");if(r.error)console.error(r.error)}
 
 /* Fingerprint (SHA-256) of the file, so the same file is never saved twice. SubtleCrypto needs https, which GitHub Pages gives us. */
 async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,"0")).join("")}
@@ -214,10 +218,15 @@ async function review(rid){
     if(error||!data||!data.ok){
       let t="The receipt could not be read. Enter it by hand.";
       try{const j=await error.context.json();if(j&&j.error)t=j.error}catch(e){}
+      /* a failed read: the task gets today's date (Chicago) so it is never left blank */
+      await setTaskDate(rid,todayCentral());
       $("#rdm").textContent=t;return}
     const f=data.form||{};
     setv("#on2",f.order_number);
-    if(/^\d{4}-\d{2}-\d{2}$/.test(f.order_date||""))$("#od2").value=f.order_date;
+    /* the printed order date when the reader found one, otherwise today (Chicago); the form and the task show the same date */
+    const od=/^\d{4}-\d{2}-\d{2}$/.test(f.order_date||"")?f.order_date:todayCentral();
+    $("#od2").value=od;
+    await setTaskDate(rid,od);
     setv("#shp",f.shipping);setv("#tax",f.tax);
     /* discounts are negative amounts in the "Other fees" box, so the shipping and order discounts go there */
     setv("#fee",Math.round(((+f.other_fees||0)+(+f.shipping_discount||0)+(+f.discount_total||0))*100)/100);
@@ -321,7 +330,7 @@ async function review(rid){
       if(!ok){msg("The order was saved, but its deliveries were not. Record them on the site page.",1);return}}
     const done=await sb.from("receipts").update({status:"approved",supplier_id:+sid}).eq("receipt_id",rid);
     /* Close the "Review receipt" task that a Slack post created for this receipt (migration 023). Never blocks saving. */
-    const tk=await sb.from("pending_tasks").update({status:"done",completed_order_id:o.order_id,completed_at:new Date().toISOString()}).eq("receipt_id",rid).eq("status","open");if(tk.error)console.error(tk.error);
+    const tk=await sb.from("pending_tasks").update({status:"done",completed_order_id:o.order_id,completed_at:new Date().toISOString(),order_date:date}).eq("receipt_id",rid).eq("status","open");if(tk.error)console.error(tk.error);
     msg("Order "+on+" saved"+(rcv?" and marked received.":".")+(taxCalc!==taxC?" Tax calculated per line is $"+(taxCalc/100).toFixed(2)+"; the receipt shows $"+(taxC/100).toFixed(2)+". Check it.":"")+(done.error?" The receipt could not be marked as done. Tell Dean.":""),!!done.error||taxCalc!==taxC);
     /* LEARNING (silent): remember what the receipt called each item, for this supplier. Never blocks saving. */
     try{const am={};FIN.forEach(f=>{[nk(f.desc),f.code&&nk(f.code)].filter(Boolean).forEach(a=>{am[a]={supplier_id:+sid,alias:a,sku_id:f.sku_id}})});

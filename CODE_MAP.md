@@ -207,6 +207,8 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `scan.html` | 34 | `rpt` | value/arrow function |
 | `scan.html` | 40 | `scanPage()` | function |
 | `scan.html` | 73 | `review()` | function |
+| `scan.html` | 36 | `todayCentral()` | value/arrow function (D70) |
+| `scan.html` | 38 | `setTaskDate()` | function (D70) |
 | `history.html` | 29 | `historyPage()` | function |
 | `tasks.html` | 29 | `tasksPage()` | function |
 | `sites.html` | 31 | `sitesPage()` | function |
