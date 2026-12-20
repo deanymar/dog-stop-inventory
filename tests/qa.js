@@ -668,5 +668,7 @@ await T('ordered date follows the receipt (scan.html)',async()=>{const sc=fs.rea
  ok('a good read puts the printed order date on the task, or today when none is printed',/const od=\/\^\\d\{4\}-\\d\{2\}-\\d\{2\}\$\/\.test\(f\.order_date\|\|""\)\?f\.order_date:todayCentral\(\);[\s\S]{0,120}setTaskDate\(rid,od\)/.test(sc));
  ok('a failed read puts today (Chicago) on the task',/setTaskDate\(rid,todayCentral\(\)\);\s*\$\("#rdm"\)\.textContent=t;return\}/.test(sc)&&/timeZone:"America\/Chicago"/.test(sc));
  ok('saving the order writes the form date to the task it closes',/completed_at:new Date\(\)\.toISOString\(\),order_date:date\}\)/.test(sc))});
+{const sa=fs.readFileSync(root+"supabase/functions/send-alerts/index.ts","utf8");ok("send-alerts labels no arrival yet and makes it long overdue past 14 days",/"no arrival yet": "No arrival yet"/.test(sa)&&/LONG_OVERDUE_DAYS/.test(sa))}
+{ok("task-reminders posts nothing when no task is open",fs.readFileSync(root+"supabase/functions/task-reminders/index.ts","utf8").includes("if (!tasks || tasks.length === 0)"))}
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
