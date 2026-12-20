@@ -1,24 +1,22 @@
 /*
- * FILE: supabase/functions/send-alerts/index.ts   (Supabase Edge Function "send-alerts")   [P7 v13, Dec 13 2026]
+ * FILE: supabase/functions/send-alerts/index.ts   (Supabase Edge Function "send-alerts")   [P7 v17, Dec 20 2026]
  * WHAT IT DOES: posts ONE Slack message per recipient with the open lead-time alerts, as tables, in three sections:
  *   New        = never sent to this recipient. Sent now.
- *   Reminders  = still in transit, last sent REMINDER_DAYS (3) or more days ago. Sent now and logged again.
- *   Old        = still in transit, sent recently. Listed for reference, not logged.
- * Arrived orders stay on the same cycle as in-transit ones until they are closed (they are not treated as finished).
- * If there is nothing New or due for a reminder, nothing is posted.
+ *   Reminders  = still open, last sent REMINDER_DAYS (3) or more days ago. Sent now and logged again.
+ *   Old        = still open, sent recently. Listed for reference, not logged.
  * Closed orders (orders.closed_at) are not in v_lead_time_alerts, so they never appear here.
- *
+ * The date in the message title uses app_settings.business_timezone (Central if it cannot be read).
+ * CHANGE Dec 20 2026: "no arrival yet" (alert_status_lkp row 5) gets its own Slack label, and shows "Long overdue" when more than 14 days late.
  * CALLERS: a signed-in ADMIN (dashboard buttons), or the hourly scheduler with header x-cron-secret = CRON_SECRET.
- *   The scheduler only calls at the hour set by the admin (app_settings.alert_send_hour, Central time; see cron file).
- * BODY (optional JSON): {}  = live.  {"test":true} = one harmless line per recipient.  {"dry_run":true} = count and preview, posts nothing.
- * ANSWER: {mode, sent, already_sent, failures, preview?}.  sent = lines posted; already_sent = Old lines listed; preview = dry run text.
- * SECRETS: SLACK_BOT_TOKEN, CRON_SECRET. SUPABASE_URL and the service key are provided automatically (ADMIN_KEY used first when set).
+ * BODY (optional JSON): {} = live.  {"test":true} = one harmless line per recipient.  {"dry_run":true} = preview, posts nothing.
+ * SECRETS: SLACK_BOT_TOKEN, CRON_SECRET. SUPABASE_URL and the service key are provided automatically.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const REMINDER_DAYS = 3;
 const DAY_MS = 86400000;
 const PAGE_SIZE = 1000;
+const LONG_OVERDUE_DAYS = 14;
 
 const ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "https://deanymar.github.io";
 const cors = {
@@ -73,7 +71,14 @@ const STATUS_LABEL: Record<string, string> = {
   "long overdue": "Long overdue",
   "arrived late": "Arrived",
   "partial overdue": "Partial",
+  "no arrival yet": "No arrival yet",
 };
+
+// Label for one alert. "no arrival yet" becomes "Long overdue" past LONG_OVERDUE_DAYS past the baseline (README section 7).
+function statusLabel(a: Alert): string {
+  if (a.alert_status === "no arrival yet" && Number(a.days_over) > LONG_OVERDUE_DAYS) return "Long overdue";
+  return STATUS_LABEL[a.alert_status] ?? "In transit";
+}
 
 // Whole numbers rounded down, so the message never shows decimals.
 const whole = (n: unknown) => Math.floor(Number(n) || 0);
@@ -89,7 +94,7 @@ function table(rows: Alert[]): string {
     sku: cut(String(a.sku_code), 10),
     supplier: cut(String(a.supplier_name), 18),
     late: String(whole(a.days_over)),
-    status: STATUS_LABEL[a.alert_status] ?? "In transit",
+    status: statusLabel(a),
   }));
   const w = {
     order: Math.max(5, ...data.map((r) => r.order.length)),
