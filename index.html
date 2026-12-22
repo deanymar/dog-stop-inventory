@@ -31,7 +31,7 @@ function dash(){
   const ago=n=>addDays(today(),-n),f=ago(90); // [P7] business-timezone dates (app.js)
   // [P7] Quick range buttons (30, 60, 90 days) and date limits. The From box cannot pass the To box, the To box cannot pass today.
   const RANGES=[30,60,90];
-  $("#app").innerHTML=I("Your overview: what you ordered and spent, what was used, and which orders are running late. Change the filters and press Apply.")+`<div class="bar"><select id="fs"><option value="">All SKUs</option>${opt(S.skus,"sku_id","sku_code")}</select><span class="rng" role="group" aria-label="Quick date range">${RANGES.map(n=>`<button class="rb${n===90?" pri":""}" data-d="${n}" aria-pressed="${n===90}">${n} days</button>`).join("")}</span><input type="date" id="ff" value="${f}"><input type="date" id="ft" value="${today()}"><button class="pri" id="go">Apply</button></div><div id="d">Loading…</div>`;
+  $("#app").innerHTML=I("Your overview: what you ordered and spent, what was used, and which orders are running late. Change the filters and press Apply.")+`<div class="bar"><select id="fg" aria-label="Product group"><option value="">All groups</option>${opt(S.groups,"product_group_id","name")}</select><select id="fs" aria-label="SKU"><option value="">All SKUs</option>${opt(S.skus,"sku_id","sku_code")}</select><span class="rng" role="group" aria-label="Quick date range">${RANGES.map(n=>`<button class="rb${n===90?" pri":""}" data-d="${n}" aria-pressed="${n===90}">${n} days</button>`).join("")}</span><input type="date" id="ff" value="${f}"><input type="date" id="ft" value="${today()}"><button class="pri" id="go">Apply</button></div><div id="d">Loading…</div>`;
   const ff=$("#ff"),ft=$("#ft");
   const limits=()=>{ff.max=ft.value||today();ft.min=ff.value||"";ft.max=today()};
   const mark=()=>document.querySelectorAll(".rb").forEach(b=>{const on=ft.value===today()&&ff.value===ago(+b.dataset.d);b.classList.toggle("pri",on);b.setAttribute("aria-pressed",on)});
@@ -39,6 +39,9 @@ function dash(){
   ff.onchange=ft.onchange=()=>{limits();mark()};
   limits();
   $("#go").onclick=()=>{if(ff.value&&ft.value&&ff.value>ft.value){msg("The From date must be on or before the To date.",1);return}draw()};
+  // [Dec 21 2026] Product group filter: picking a group narrows the SKU list to that group and redraws everything.
+  // Like the other filters, the group changes the list now and the data changes when you press Apply.
+  $("#fg").onchange=()=>{const g=$("#fg").value;$("#fs").innerHTML='<option value="">All SKUs</option>'+opt(g?S.skus.filter(k=>k.product_group_id==g):S.skus,"sku_id","sku_code")};
   draw();
 }
 /*
@@ -72,10 +75,15 @@ function totalsTiles(SP,U,allLines,al,sku){
  * is easier for you to change. COST: all rows are downloaded; fine for small volumes, revisit past ~10,000 orders.
  */
 async function draw(){
-  const sku=$("#fs").value,f=$("#ff").value,t=$("#ft").value;
+  const sku=$("#fs").value,f=$("#ff").value,t=$("#ft").value,grp=$("#fg")?$("#fg").value:"";
+  // [Dec 21 2026] PRODUCT GROUP FILTER. keep(skuId) is true for every SKU in the chosen group (or every SKU when no group is picked).
+  // The group comes from S.skus (product_group_id, migration 026), so the database views stay the same. Orders are kept when one of
+  // their lines is in the group; Slack sends are NOT filtered (they always post every new alert).
+  const inGroup=grp?new Set(S.skus.filter(k=>k.product_group_id==grp).map(k=>String(k.sku_id))):null;
+  const keep=id=>!inGroup||inGroup.has(String(id));
   // Three queries run in parallel. The alerts view needs no date filter: an alert is true regardless of range.
   const r=await Promise.all([
-    Q(sb.from("orders").select("order_date,order_lines(sku_id,quantity_ordered,line_spend)").gte("order_date",f).lte("order_date",t)),
+    Q(sb.from("orders").select("order_id,order_date,order_lines(sku_id,quantity_ordered,line_spend)").gte("order_date",f).lte("order_date",t)),
     Q(sb.from("usage_events").select("sku_id,quantity_change,created_at").eq("event_type","use").gte("created_at",startOfDay(f)).lte("created_at",endOfDay(t))),
     Q(sb.from("v_lead_time_alerts").select("*")),
     sentLines(),
@@ -83,7 +91,8 @@ async function draw(){
     sku?lineStates():null]);
   // Flatten orders -> lines, apply the SKU filter, then total by month (M) and by SKU (by).
   // Spend uses line_spend (generated column) so the browser never re-derives landed cost.
-  const allLines=(r[0]||[]).flatMap(o=>o.order_lines.map(l=>({...l,d:o.order_date}))),lines=allLines.filter(l=>!sku||l.sku_id==sku);
+  const allLines=(r[0]||[]).flatMap(o=>o.order_lines.map(l=>({...l,d:o.order_date,order_id:o.order_id}))).filter(l=>keep(l.sku_id)),lines=allLines.filter(l=>!sku||l.sku_id==sku);
+  const groupOrders=new Set(allLines.map(l=>String(l.order_id)));
   const M={},by={};
   lines.forEach(l=>{const k=l.d.slice(0,7);(M[k]=M[k]||{u:0,s:0});M[k].u+=+l.quantity_ordered;M[k].s+=+l.line_spend;(by[l.sku_id]=by[l.sku_id]||{u:0,s:0});by[l.sku_id].u+=+l.quantity_ordered;by[l.sku_id].s+=+l.line_spend});
   const ks=Object.keys(M).sort(),U=lines.reduce((a,l)=>a+ +l.quantity_ordered,0),SP=lines.reduce((a,l)=>a+ +l.line_spend,0);
@@ -91,11 +100,11 @@ async function draw(){
   // Quantities are stored negative, so usage = minus the sum. is-hot = top 3 weeks in the range [P3 decision].
   // USES created_at, NOT recorded_at: the AI-built column is created_at (error found Nov 17-19).
   const W={};
-  (r[1]||[]).filter(e=>!sku||e.sku_id==sku).forEach(e=>{const day=dayIn(BIZ_TZ,new Date(e.created_at)),k=addDays(day,-((new Date(day+"T00:00:00Z").getUTCDay()+6)%7));W[k]=(W[k]||0)-e.quantity_change});
+  (r[1]||[]).filter(e=>keep(e.sku_id)&&(!sku||e.sku_id==sku)).forEach(e=>{const day=dayIn(BIZ_TZ,new Date(e.created_at)),k=addDays(day,-((new Date(day+"T00:00:00Z").getUTCDay()+6)%7));W[k]=(W[k]||0)-e.quantity_change});
   const wk=Object.keys(W).sort(),hot=wk.slice().sort((a,b)=>W[b]-W[a]).slice(0,3),wm=Math.max(...wk.map(k=>W[k]),1);
   // [P6] Lead-time alerts. An "arrived late" line that was already posted to Slack is finished, so it leaves the list.
   // An "in transit overdue" line stays until it arrives, marked Posted Yes/No. If the posted state cannot be read, every alert shows.
-  const sent=r[3],all=r[2]||[],key=a=>a.order_id+"-"+a.sku_id;
+  const sent=r[3],all=(r[2]||[]).filter(a=>keep(a.sku_id)),key=a=>a.order_id+"-"+a.sku_id;
   const al=all.filter(a=>!(sent&&a.alert_status==="arrived late"&&sent.has(key(a))));
   let cols=all.length?Object.keys(all[0]).filter(c=>!/_id$/.test(c)):[];if(all.length&&!cols.length)cols=Object.keys(all[0]);
   if(sent)cols=[...cols,"posted"];
@@ -106,7 +115,7 @@ async function draw(){
   const hd=c=>c==="posted"?"Last sent":c.replace(/_/g," ").replace(/^./,x=>x.toUpperCase());
   const alertNote=!sent&&all.length?'<p class="m">Posted-to-Slack status is not available yet. Run migration 007, then reload. Until then, arrived-late alerts stay listed.</p>':"";
   const alertBody=al.length?`<div style="overflow-x:auto"><table><tr>${cols.map(c=>`<th>${H(hd(c))}</th>`).join("")}</tr>${al.map(a=>`<tr>${cols.map(c=>`<td>${H(c==="posted"?lastSent(a):fv(c,a[c]))}</td>`).join("")}</tr>`).join("")}</table></div>`:(all.length?'<p class="m">Every late order has arrived and was posted to Slack. Nothing is open.</p>':'<p class="m">No late orders.</p>');
-  const kpi=kpiGroups(r[4],f,t,sku,r[5]);
+  const kpi=kpiGroups(grp?(r[4]||[]).filter(o=>groupOrders.has(String(o.order_id))):r[4],f,t,sku,r[5]?r[5].filter(l=>keep(l.sku_id)):r[5]);
   $("#d").innerHTML=`${kpiTiles(kpi)}${totalsTiles(SP,U,allLines,al,sku)}
   <div class="two"><div class="card"><h2>Order units by month</h2>${line(ks.map(k=>M[k].u),ks,v=>v.toLocaleString())}</div><div class="card"><h2>Spend by month</h2>${line(ks.map(k=>M[k].s),ks,money)}</div></div>
   <div class="two"><div class="card"><div class="bar" style="margin:0 0 6px;justify-content:space-between"><h2 style="margin:0">Top 5 SKUs</h2><span><button id="bs">Spend</button> <button id="bu">Units</button></span></div><div id="top"></div></div>
@@ -115,7 +124,7 @@ async function draw(){
   // Top 5 SKUs, switchable between spend (s) and units (u). Drawn with plain divs for the bars.
   const top=m=>{const e=Object.entries(by).sort((a,b)=>b[1][m]-a[1][m]).slice(0,5),mx=e.length?e[0][1][m]:1;$("#top").innerHTML=e.length?e.map(x=>`<div class="row"><span>${H(skuName(x[0]))}</span><i style="width:${x[1][m]/mx*100}%"></i><b>${m==="s"?money(x[1].s):x[1].u.toLocaleString()}</b></div>`).join(""):'<p class="m">No orders in this range.</p>'};
   $("#bs").onclick=()=>top("s");$("#bu").onclick=()=>top("u");top("s");
-  stockCard();
+  stockCard(keep);
   kpiBind(kpi);
   if(role==="admin"){usageCard();$("#sl").onclick=()=>slack(false);$("#st").onclick=()=>slack(true);sendTimeLoad()}
 }
@@ -215,11 +224,11 @@ async function sendTimeSave(){
  * The thresholds (50, 75, 100 by default) live in app_settings so you can change them without touching code.
  * If the view does not exist yet the card is simply not shown.
  */
-async function stockCard(){
+async function stockCard(keep){
   const r=await sb.from("v_stock_levels").select("*");
   if(r.error)return;
   const st=await sb.from("app_settings").select("stock_alert_1").limit(1),t1=(!st.error&&st.data&&st.data[0]&&+st.data[0].stock_alert_1)||50;
-  const rows=(r.data||[]).filter(x=>+x.percent_used>=t1).sort((a,b)=>b.percent_used-a.percent_used);
+  const rows=(r.data||[]).filter(x=>+x.percent_used>=t1&&(!keep||keep(x.sku_id))).sort((a,b)=>b.percent_used-a.percent_used);
   $("#d").insertAdjacentHTML("beforeend",`<div class="card" id="sc"><h2>Stock running low</h2>${rows.length?`<div style="overflow-x:auto"><table><tr><th>Site</th><th>SKU</th><th>Used</th><th>On hand</th><th>Last delivery</th></tr>${rows.map(x=>`<tr><td>${H(x.site_name)}</td><td>${H(x.sku_code)} ${H(x.description||"")}</td><td><b style="color:${+x.percent_used>=100?"var(--d)":"var(--w)"}">${Math.floor(x.percent_used)}%</b></td><td>${Math.floor(x.on_hand*10)/10}</td><td>${H(x.last_delivery_date||"")}</td></tr>`).join("")}</table></div>`:`<p class="m">Nothing is ${t1}% used or more.</p>`}<p class="m">Percent used = what was used since the last delivery, out of the stock you had right after it.</p></div>`);
 }
 /*
