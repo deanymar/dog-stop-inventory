@@ -56,7 +56,8 @@ Owner: Dean (pricing/data analyst, strong SQL, not a full-time web dev). Explain
   targets it touches (website / database / Edge Function), deploy order, decisions affected. Show that to Dean *before* coding and
   recommend one option. `/feature` does this; `/hotfix` for production breakage.
 - Branches: `<type>/<kebab-name>`, types `feature fix db security docs chore hotfix`, short-lived, off the latest `main`.
-- Never commit straight to `main` (it's production). Conventional Commit messages. PRs use the template; squash-merge.
+- Never commit straight to `main` (it's production). Conventional Commit messages. Squash-merge.
+- **Every PR body is short** (`.github/pull_request_template.md`): **What**, **Depends on**, **Deploy order**, **Checks**, **Decisions**. One or two lines each, no tick-box lists. Say how to roll back if a database or function changes, and name any destructive statement.
 - After a PR is merged, clean up: `/cleanup` (switch to `main`, pull, prune, delete the merged local branch). GitHub deletes the remote branch itself.
 - Dean merges and runs database/function deploys. Don't push to or merge into `main` unless he says so.
 
