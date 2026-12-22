@@ -693,12 +693,13 @@ await T('product groups',async()=>{
  ok('Add SKU turns on once a group is chosen',!w.q('#ka').disabled);
  w.q('#ka').click();await sleep(60);
  ok('the new SKU is saved with its group',w.calls().some(x=>x.t==='skus'&&x.op==='insert'&&x.p.product_group_id===2),JSON.stringify(w.calls().filter(x=>x.t==='skus')));
- const cb=w.qa('.mv')[0];cb.checked=true;cb.dispatchEvent(new w.Event('change',{bubbles:true}));w.set(w.q('#mg'),'3');
- ok('Move stays off until a SKU and a group are chosen, then turns on',!w.q('#mb').disabled);
- w.q('#mb').click();await sleep(40);
- ok('moving SKUs asks on screen first',/Move 1 SKU to Kitchen\?/.test(w.q('.ov')&&w.q('.ov').textContent||''));
- w.q('.ov #my').click();await sleep(60);
- ok('the move saves the new group on the chosen SKU',w.calls().some(x=>x.t==='skus'&&x.op==='update'&&x.p.product_group_id===3));
+ w.qa('.skedit')[0].click();await sleep(20);
+ ok('the pencil opens the SKU for editing with its values filled in',w.q('#ec').value==='TEST-1'&&w.q('#ed').value==='Test item'&&w.q('#eg').value==='1',[w.q('#ec')&&w.q('#ec').value,w.q('#eg')&&w.q('#eg').value].join('|'));
+ w.set(w.q('#eg'),'3');w.q('#esv').click();await sleep(60);
+ ok('saving the edit moves the SKU to the new group',w.calls().some(x=>x.t==='skus'&&x.op==='update'&&x.p.product_group_id===3&&x.p.sku_code==='TEST-1'));
+ const ce=await page('setup.html',d);await sleep(40);ce.qa('.skedit')[0].click();await sleep(20);ce.q('#ecn').click();await sleep(20);
+ ok('Cancel closes the edit without saving',!ce.q('#esv')&&!ce.calls().some(x=>x.t==='skus'&&x.op==='update'));
+ ok('there is no move card any more',!/Move SKUs to a group/.test(w.q('#app').textContent));
  const w2=await page('setup.html',d);await sleep(40);
  w2.qa('.gedit')[2].click();await sleep(20);
  ok('rename opens a box with the current name filled in',w2.q('.ov #mt')&&w2.q('.ov #mt').value==='Kitchen');
@@ -707,7 +708,7 @@ await T('product groups',async()=>{
  w2.q('.ov #my').click();await sleep(60);
  ok('rename updates the group name',w2.calls().some(x=>x.t==='product_group'&&x.op==='update'&&x.p.name==='Kitchen Items'));
  const pu=await page('setup.html',Object.assign({},d,{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]}));await sleep(40);
- ok('a purchaser cannot add, rename or move groups or SKUs',!pu.q('#ga')&&pu.q('#ka').parentElement.style.display==='none'&&!pu.q('#mb')&&!pu.qa('.gedit').length&&/Only an admin can add, rename or move/.test(pu.q('#app').textContent));
+ ok('a purchaser cannot add, rename or edit groups or SKUs',!pu.q('#ga')&&pu.q('#ka').parentElement.style.display==='none'&&!pu.q('#mb')&&!pu.qa('.gedit').length&&/Only an admin can add, rename or edit/.test(pu.q('#app').textContent));
  ok('a purchaser sees the group names',/Pet Food/.test(pu.q('#app').textContent));
  const lg=await page('log.html',d);await sleep(40);
  ok('Log order inline SKU add needs a group',!!lg.q('#nkg')&&/Choose a group/.test(lg.q('#nkg').textContent))});

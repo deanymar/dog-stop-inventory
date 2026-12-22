@@ -33,6 +33,7 @@
  * is refused; 0.85 to 0.95 asks "Did you mean ...?" first. Rules: groupKey/jaroWinkler/similarTo in app.js and
  * private.group_key / private.jaro_winkler / the trigger in migration 026.
  */
+let editSkuId=null;   /* the SKU being edited inline, or null */
 function setupPage(){
   const admin=role==="admin";
   const li=(a,f,id,lab)=>a.length?`<table>${a.map(x=>`<tr><td>${H(f(x))}</td><td style="width:36px"><button class="xdel" data-k="${id}" data-i="${x[id]}" data-n="${H(lab+" "+f(x))}" title="Delete" aria-label="Delete">${TRASH}</button></td></tr>`).join("")}</table>`:'<p class="m">None yet.</p>';
@@ -40,18 +41,17 @@ function setupPage(){
   const skuCount=id=>S.skus.filter(x=>x.product_group_id==id).length;
   const groupOpts=sel=>S.groups.map(g=>`<option value="${g.product_group_id}"${g.product_group_id==sel?" selected":""}>${H(g.name)}</option>`).join("");
   const groupRows=S.groups.length?`<table>${S.groups.map(g=>{const n=skuCount(g.product_group_id);return `<tr><td>${H(g.name)}</td><td class="m" style="white-space:nowrap">${n} SKU${n===1?"":"s"}</td>${admin?`<td style="width:36px"><button class="ed gedit" data-g="${g.product_group_id}" title="Rename" aria-label="Rename ${H(g.name)}">${EDIT}</button></td>`:""}</tr>`}).join("")}</table>`:'<p class="m">None yet.</p>';
-  const skuRows=S.skus.length?`<table>${S.skus.map(x=>`<tr><td>${H(x.sku_code+" "+x.description)}<div class="m">${H(grpName(x.product_group_id))}</div></td><td style="width:36px"><button class="xdel" data-k="sku_id" data-i="${x.sku_id}" data-n="${H("SKU "+x.sku_code+" "+x.description)}" title="Delete" aria-label="Delete">${TRASH}</button></td></tr>`).join("")}</table>`:'<p class="m">None yet.</p>';
-  const note=admin?"":'<p class="m">Only an admin can add, rename or move groups and SKUs.</p>';
+  const unitOpts=sel=>UNITS.map(u=>`<option${u===sel?" selected":""}>${u}</option>`).join("");
+  const editRow=x=>`<tr><td colspan="3"><div class="g"><label>SKU code<input id="ec" value="${H(x.sku_code)}"></label><label>Description<input id="ed" value="${H(x.description)}"></label><label>Group<select id="eg">${groupOpts(x.product_group_id)}</select></label><label>Unit of measure<select id="eu">${unitOpts(x.unit_of_measure)}</select></label></div><p style="margin:8px 0 0"><button class="pri" id="esv">Save SKU</button> <button id="ecn">Cancel</button></p></td></tr>`;
+  const skuRows=S.skus.length?`<table>${S.skus.map(x=>x.sku_id==editSkuId?editRow(x):`<tr><td>${H(x.sku_code+" "+x.description)}<div class="m">${H(grpName(x.product_group_id))}</div></td>${admin?`<td style="width:36px"><button class="ed skedit" data-s="${x.sku_id}" title="Edit" aria-label="Edit ${H(x.sku_code)}">${EDIT}</button></td>`:'<td style="width:36px"></td>'}<td style="width:36px"><button class="xdel" data-k="sku_id" data-i="${x.sku_id}" data-n="${H("SKU "+x.sku_code+" "+x.description)}" title="Delete" aria-label="Delete">${TRASH}</button></td></tr>`).join("")}</table>`:'<p class="m">None yet.</p>';
+  const note=admin?"":'<p class="m">Only an admin can add, rename or edit groups and SKUs.</p>';
   $("#app").innerHTML=I("Add the suppliers, product groups and products that appear on your orders. Do this once, then pick them from the Log order form.")+`<div class="two"><div class="card"><h2>Suppliers</h2>${li(S.sup,x=>x.name,"supplier_id","supplier")}<div class="g" style="margin-top:10px"><label>Supplier name<input id="sn"></label><label>Notes (optional)<input id="snt"></label></div><p><button class="pri" id="sa" disabled>Add supplier</button></p></div>
   <div class="card"><h2>Product groups</h2><p class="m" style="margin:0 0 8px">Groups sort SKUs (for example Kitchen or Pet supplies). A group cannot be deleted. Rename it instead.</p>${groupRows}${admin?`<div class="g" style="margin-top:10px"><label>New group name<input id="gn" maxlength="60"></label></div><p><button class="pri" id="ga" disabled>Add group</button></p>`:""}${note}</div></div>
-  <div class="two"><div class="card"><h2>SKUs</h2>${skuRows}${admin?"":""}<div class="g" style="margin-top:10px;${admin?"":"display:none"}"><label>SKU code<input id="kc"></label><label>Description<input id="kd"></label><label>Group<select id="kg"><option value="">Choose a group</option>${groupOpts("")}</select></label><label>Unit of measure<select id="ku"><option>each</option><option>pack</option><option>box</option><option>case</option><option>bag</option><option>bottle</option><option>roll</option><option>pounds</option><option>ounces</option><option>gallons</option><option>liters</option><option>inches</option><option>feet</option></select></label></div><p style="${admin?"":"display:none"}"><button class="pri" id="ka" disabled>Add SKU</button></p>${admin?"":'<p class="m">Only an admin can add a SKU.</p>'}</div>
-  <div class="card"><h2>Move SKUs to a group</h2>${admin&&S.skus.length?`<div style="max-height:260px;overflow:auto;margin-bottom:10px">${S.skus.map(x=>`<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" class="mv" value="${x.sku_id}"> <span>${H(x.sku_code+" "+x.description)} <span class="m">(${H(grpName(x.product_group_id))})</span></span></label>`).join("")}</div><div class="g"><label>Move to<select id="mg"><option value="">Choose a group</option>${groupOpts("")}<option value="__new">+ New group…</option></select></label></div><p><button class="pri" id="mb" disabled>Move selected SKUs</button></p>`:`<p class="m">${admin?"There are no SKUs yet.":"Only an admin can move SKUs."}</p>`}</div></div>`;
+  <div class="card"><h2>SKUs</h2><p class="m" style="margin:0 0 8px">Tap the pencil to edit a SKU, including its group.</p>${skuRows}${admin?"":""}<div class="g" style="margin-top:10px;${admin?"":"display:none"}"><label>SKU code<input id="kc"></label><label>Description<input id="kd"></label><label>Group<select id="kg"><option value="">Choose a group</option>${groupOpts("")}</select></label><label>Unit of measure<select id="ku">${unitOpts("each")}</select></label></div><p style="${admin?"":"display:none"}"><button class="pri" id="ka" disabled>Add SKU</button></p>${admin?"":'<p class="m">Only an admin can add a SKU.</p>'}</div></div>`;
   bindDel();
   const on=(ids,b)=>{const f=()=>{$(b).disabled=!ids.every(i=>$(i).value.trim())};ids.forEach(i=>{$(i).oninput=f;$(i).onchange=f})};
   on(["#sn"],"#sa");
   if(admin){on(["#gn"],"#ga");on(["#kc","#kd","#kg"],"#ka")}
-  const mvUpdate=()=>{const any=[...document.querySelectorAll(".mv:checked")].length>0;if($("#mb"))$("#mb").disabled=!(any&&$("#mg").value)};
-  if(admin&&$("#mg")){document.querySelectorAll(".mv").forEach(c=>c.onchange=mvUpdate);$("#mg").onchange=mvUpdate}
   $("#sa").onclick=async()=>{const n=$("#sn").value.trim();if(!n)return msg("Enter the supplier name.",1);
     const r=await W(sb.from("suppliers").insert({name:n,notes:$("#snt").value.trim()||null}),{dup:n+" was already added."});if(r){msg("Supplier added.");await refresh()}};
   if(admin){
@@ -59,15 +59,18 @@ function setupPage(){
     $("#ga").onclick=async()=>{const r=await resolveGroup($("#gn").value,null);if(!r)return;
       if(r.existing){msg('"'+r.name+'" already exists. Nothing was added.',1);return}
       msg('Group "'+r.name+'" added.');await refresh()};
+    document.querySelectorAll(".skedit").forEach(b=>b.onclick=()=>{editSkuId=+b.dataset.s;setupPage()});
+    if($("#esv")){$("#esv").onclick=()=>saveSku(editSkuId);$("#ecn").onclick=()=>{editSkuId=null;setupPage()}}
     $("#ka").onclick=async()=>{const c=$("#kc").value.trim(),d=$("#kd").value.trim(),g=$("#kg").value;if(!c||!d)return msg("Enter the SKU code and a description.",1);if(!g)return msg("Choose a group for this SKU.",1);
       const r=await W(sb.from("skus").insert({sku_code:c,description:d,unit_of_measure:$("#ku").value,product_group_id:+g}),{dup:c+" was already added."});if(r){msg("SKU added.");await refresh()}};
-    if($("#mb"))$("#mb").onclick=async()=>{const ids=[...document.querySelectorAll(".mv:checked")].map(x=>+x.value);let g=$("#mg").value;
-      if(g==="__new"){const typed=await askText("New group","Name the new group. It is checked against existing groups first.",{ok:"Create and move",ph:"Group name",auto:"off"});if(typed===null)return;
-        const r=await resolveGroup(typed,null);if(!r)return;g=r.id;if(r.existing)msg('Using the existing group "'+r.name+'".')}
-      const gn=grpName(g),n=ids.length;
-      if(!await ask("Move "+n+" SKU"+(n===1?"":"s")+" to "+gn+"?","Each SKU will be in "+gn+" after this.",{ok:"Move",safe:true}))return;
-      const ok=await D(sb.from("skus").update({product_group_id:+g}).in("sku_id",ids),{},"Nothing was moved. You may not have permission to change SKUs.");
-      if(ok){msg(n+" SKU"+(n===1?"":"s")+" moved to "+gn+".");await refresh()}};
+  }
+  /* saveSku(id): save the SKU edited inline. The database refuses a code used by another SKU, and nothing changes on refusal. */
+  async function saveSku(id){
+    const c=$("#ec").value.trim(),d=$("#ed").value.trim(),g=$("#eg").value,u=$("#eu").value;
+    if(!c||!d)return msg("Enter the SKU code and a description.",1);
+    if(!g)return msg("Choose a group for this SKU.",1);
+    const ok=await D(sb.from("skus").update({sku_code:c,description:d,unit_of_measure:u,product_group_id:+g}).eq("sku_id",id),{dup:c+" is already used by another SKU."},"Nothing was saved. You may not have permission to change SKUs.");
+    if(ok){editSkuId=null;msg("SKU saved.");await refresh()}
   }
   /* resolveGroup(typed, exceptId): the spell check and duplicate rule for group names. Returns
    *   {id, name, existing:false} when a new group was made, {id, name, existing:true} when an existing one is used
