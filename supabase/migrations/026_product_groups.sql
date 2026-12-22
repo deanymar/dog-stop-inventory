@@ -1,5 +1,6 @@
--- 025_product_groups.sql
--- DRAFT (Dec 21 2026). NOT YET RUN. Dean reviews and runs it in the Supabase SQL editor, then merges.
+-- 026_product_groups.sql
+-- STATUS: Applied to the live database Dec 21 2026 (Dean approved: "run everything"). Tested in SQL: duplicates refused,
+--         near-duplicates refused at 0.95, delete refused, RLS on with 3 policies. Follow-up grant in 026b.
 -- WHAT:   1. New table product_group (admin-only writes, nobody can delete).
 --         2. Duplicate rule in the database: a normalized key must be unique, and a name that is
 --            0.95 or more similar (Jaro-Winkler) to an existing group is refused.
@@ -11,7 +12,7 @@
 --         point to the group by id.
 -- SOURCE: Dean's request, Dec 21 2026 (chat). Decisions: one group per SKU; many SKUs per group;
 --         group required; admin only; edit but no delete; no new library (Jaro-Winkler in SQL here).
--- NOTE:   Number 017 was already used by the receipt tables, so this is 025 (latest existing was 024).
+-- NOTE:   Number 017 was already used by the receipt tables, so this is 026 (025 is already used by the live database: 025_slack_service_grants).
 -- ROLLBACK: drop trigger product_group_similar_check on public.product_group;
 --         alter table public.skus drop constraint skus_product_group_fk; drop index skus_product_group_id_idx;
 --         alter table public.skus drop column product_group_id; drop table public.product_group;
