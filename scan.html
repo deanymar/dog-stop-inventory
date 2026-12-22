@@ -166,7 +166,7 @@ async function review(rid){
      <label>SKU<select class="r-s"><option value="">Choose a SKU</option>${opt(S.skus,"sku_id",k=>k.sku_code+" "+k.description)}${role==="admin"?'<option value="__new">+ New SKU</option>':""}</select></label>
      <label>Quantity<input type="number" step="any" min="0" class="r-q" value="1"></label>
      <label>Unit price<input type="number" step="any" min="0" class="r-p"></label></div>
-     <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label></div></div>`;
+     <div class="g r-n" style="margin-top:8px;display:none"><label>New SKU code<input class="r-c"></label><label>New SKU description<input class="r-x"></label><label>Group<select class="r-g"><option value="">Choose a group</option>${S.groups.map(g=>`<option value="${g.product_group_id}">${H(g.name)}</option>`).join("")}</select></label></div></div>`;
   $("#rv").insertAdjacentHTML("beforeend",`<div class="card"><h2>Read the receipt</h2><p><button id="rdai">Read with AI</button></p><p class="m" id="rdm">Fills the form below from the receipt. Check every field before you press Save order.</p></div><div class="card"><h2>Order details</h2><div class="g">
     <label>Supplier<select id="sup"><option value="">Choose a supplier</option>${opt(S.sup,"supplier_id","name")}<option value="__new">+ New supplier</option></select></label>
     <label id="snl" style="display:none">New supplier name<input id="sn"></label>
@@ -297,7 +297,7 @@ async function review(rid){
       if(v==="__new"){const nc=c.querySelector(".r-c").value.trim(),nd=c.querySelector(".r-x").value.trim();
         if(!nc||!nd)return fail("Every new SKU needs a code and a description.");
         if(made[nc.toLowerCase()])id=made[nc.toLowerCase()];
-        else{const r=await Q(sb.from("skus").insert({sku_code:nc,description:nd,unit_of_measure:"each"}).select().single(),{dup:nc+" already exists. Choose it from the SKU list instead."});if(!r)return fail();S.skus.push(r);id=made[nc.toLowerCase()]=r.sku_id}
+        else{const ng=c.querySelector(".r-g").value;if(!ng)return fail("Choose a group for the new SKU.");const r=await Q(sb.from("skus").insert({sku_code:nc,description:nd,unit_of_measure:"each",product_group_id:+ng}).select().single(),{dup:nc+" already exists. Choose it from the SKU list instead."});if(!r)return fail();S.skus.push(r);id=made[nc.toLowerCase()]=r.sku_id}
       }else id=+v;
       FIN.push({sku_id:id,desc:desc,code:code,via:c._via||"none",top:c._top||null});
       const e=L.find(x=>x.sku_id===id);

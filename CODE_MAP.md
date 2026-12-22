@@ -81,7 +81,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `tasks.html` | `pending_tasks` | `pending_tasks` (add, delete) |
 | `claude-api.html` | `app_settings`, `receipts` (count), `receipt_reads` (cost sum) | `app_settings` (admin only, RLS) |
 | `sites.html` | `sites` | `sites` (add, delete) |
-| `setup.html` | lists | `suppliers`, `skus` (add, delete) |
+| `setup.html` | lists | `suppliers`, `skus` (add, delete, move to group), `product_group` (add, rename) |
 | `site.html` | `orders` (+ `order_lines`), `inventory_records`, `usage_events` | `usage_events` (add, delete), `inventory_records` (add, edit, delete) |
 | `account.html` | `S.me` (profile loaded by app.js) | your password only (Supabase Auth; sends `current_password` too, F22) |
 | `people.html` | `profiles`, `site_assignments` | `profiles` (edit), `site_assignments`; Edge Function `manage-users` (create, reset_password, set_active) |
