@@ -48,6 +48,7 @@ Severity is a judgement. **Status:** fixed (with the file or setting), open, dec
 ### Open: fix soon
 | ID | Finding | Sev | Plan |
 |---|---|---|---|
+| F29 | View `v_lead_time_alerts` ran as its creator (SECURITY DEFINER), so any signed-in user could read every alert and supplier name. Other views already run as the caller | med | **Fix in migration 027** (`security_invoker = true`). Closed once Dean runs it and the advisor clears |
 | F17 | Deployed `send-alerts` differs from the docs: no admin-user path, no `CRON_SECRET`, no stock alerts, no rounding. Dashboard Send buttons probably fail; nothing schedules it (pg_cron not enabled) | medium | Reconcile code with the docs; accept an admin JWT and check the role; never put the secret key in the browser; commit source to `supabase/functions/send-alerts/` |
 | F13 | `manage-users` `set_active` can half-apply (profile off, ban fails). F4 limits the harm | medium | Make both steps succeed or report which failed |
 | F18 | Failed insert after a successful Slack post causes repeat Slack messages; no logging | low-med | Insert first or record before posting; add logging |
