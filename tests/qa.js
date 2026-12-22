@@ -712,5 +712,22 @@ await T('product groups',async()=>{
  ok('a purchaser sees the group names',/Pet Food/.test(pu.q('#app').textContent));
  const lg=await page('log.html',d);await sleep(40);
  ok('Log order inline SKU add needs a group',!!lg.q('#nkg')&&/Choose a group/.test(lg.q('#nkg').textContent))});
+await T('dashboard group filter',async()=>{
+ const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'});
+ const d={product_group:[{product_group_id:1,name:'Unassigned'},{product_group_id:2,name:'Pet Food'}],
+  skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each',product_group_id:1},{sku_id:2,sku_code:'TEST-2',description:'Second item',unit_of_measure:'each',product_group_id:2}],
+  orders:[{order_id:1,order_number:'A-1',supplier_id:1,site_id:1,order_date:today,order_lines:[{sku_id:1,quantity_ordered:100,line_spend:600}]},{order_id:2,order_number:'B-1',supplier_id:1,site_id:1,order_date:today,order_lines:[{sku_id:2,quantity_ordered:50,line_spend:300}]}]};
+ d.v_order_status=[{order_id:1,order_number:'A-1',order_date:today,supplier_id:1,supplier_name:'S',site_id:1,state:'Open',is_partial:false},{order_id:2,order_number:'B-1',order_date:today,supplier_id:1,supplier_name:'S',site_id:1,state:'Open',is_partial:false}];
+ const w=await page('index.html',d);await sleep(80);
+ok('with no group picked, the total is all SKUs ($900.00)',/\$900\.00/.test(w.q('#d').textContent));
+ ok('the group dropdown lists the groups',w.q('#fg')&&/Pet Food/.test(w.q('#fg').textContent));
+ w.set(w.q('#fg'),'2');
+ ok('picking a group narrows the SKU list to that group',w.qa('#fs option').length===2&&/TEST-2/.test(w.q('#fs').textContent)&&!/TEST-1/.test(w.q('#fs').textContent));
+ w.q('#go').click();await sleep(80);
+ ok('Apply with Pet Food shows only its spend ($300.00)',/\$300\.00/.test(w.q('#d').textContent)&&!/\$900\.00/.test(w.q('#d').textContent));
+ ok('the orders tile counts only orders with a line in the group',/Orders placed1Arrived0/.test(w.q('#d').textContent));
+ w.set(w.q('#fg'),'');w.q('#go').click();await sleep(80);
+ ok('All groups brings back the full total ($900.00)',/\$900\.00/.test(w.q('#d').textContent));
+});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
