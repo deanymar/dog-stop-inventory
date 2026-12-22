@@ -68,7 +68,7 @@ quietly changing behaviour.
 5. **Verify.** `cd tests && npm test` (must be `N / N passed`); new behaviour gets a check in `tests/qa.js`; UI changes are looked at
    locally (`npx serve .`) including phone width. In Claude Code: `/check`.
 6. **Docs.** Update CODE_MAP.md and the README decision log if anything structural changed (`/docs`).
-7. **PR.** Push the branch, open a PR, fill in the template (deploy steps and rollback are mandatory if DB or functions change).
+7. **PR.** Push the branch, open a PR, fill in the short template: What, Depends on, Deploy order (with the rollback if a database or function changes), Checks, Decisions. Keep each part to one or two lines.
 8. **CI** (GitHub Actions `QA`) must be green.
 9. **Deploy** non-website parts in the order in section 5, then **squash-merge**. GitHub deletes the remote branch automatically
    (repo setting *Automatically delete head branches*, see section 10).
