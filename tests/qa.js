@@ -15,7 +15,7 @@ const root=require('path').join(__dirname,'..')+'/'; // repo root, wherever it i
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rej=[];process.on('unhandledRejection',e=>rej.push(String(e&&e.message||e)));
 const MOCK=`(function(){var D=__DATA__;window.__DATA=D;var calls=window.__CALLS=[];
-var idc={suppliers:'supplier_id',skus:'sku_id',orders:'order_id',order_lines:'order_line_id',inventory_records:'inventory_id',usage_events:'usage_id',pending_tasks:'task_id',sites:'site_id'};
+var idc={product_group:'product_group_id',suppliers:'supplier_id',skus:'sku_id',orders:'order_id',order_lines:'order_line_id',inventory_records:'inventory_id',usage_events:'usage_id',pending_tasks:'task_id',sites:'site_id'};
 function builder(t){var st={op:'select',f:[],head:false,single:false,payload:null,sel:null};
 var b={select:function(c,o){st.sel=c===undefined?'':c;if(o&&o.head)st.head=true;return b},insert:function(p){st.op='insert';st.payload=p;return b},upsert:function(p){st.op='upsert';st.payload=p;return b},update:function(p){st.op='update';st.payload=p;return b},delete:function(){st.op='delete';return b},
 eq:function(c,v){st.f.push(['eq',c,v]);return b},in:function(c,v){st.f.push(['in',c,v]);return b},gte:function(){return b},lte:function(){return b},order:function(){return b},limit:function(){return b},
@@ -32,7 +32,8 @@ return b}
 window.__sb={from:builder,auth:{getSession:function(){return Promise.resolve({data:{session:D.__nosession?null:{user:{id:'u1'}}}})},signOut:function(a){calls.push({t:'auth',op:'signOut',p:a});return Promise.resolve({})},signInWithPassword:function(a){calls.push({t:'auth',op:'signIn',p:a});return Promise.resolve({error:null})}}};
 window.__sb.storage={from:function(b){return{upload:function(p,f,o){calls.push({t:'storage',op:'upload',p:{path:p,type:o&&o.contentType}});return Promise.resolve({error:D.__uperr||null})},createSignedUrl:function(p){return Promise.resolve({data:{signedUrl:'https://signed.test/'+p}})},remove:function(p){calls.push({t:'storage',op:'remove',p:p});return Promise.resolve({error:null})}}}};window.__sb.rpc=function(n,a){calls.push({t:'rpc',op:n,p:a});return Promise.resolve({data:(D.__rpcdata&&D.__rpcdata[n]!==undefined)?D.__rpcdata[n]:null,error:D.__rpcerr||null})};window.__sb.functions={invoke:function(n,o){calls.push({t:'fn',op:n,p:o.body});if(D.__fnerr)return Promise.resolve({data:null,error:{message:'Edge Function returned a non-2xx status code',context:{status:D.__fnstatus||400,json:function(){return Promise.resolve({error:D.__fnerr})}}}});return Promise.resolve({data:D.__fnresp||{ok:true,user_id:'new-1'},error:null})}};window.__sb.auth.updateUser=function(p){calls.push({t:'auth',op:'updateUser',p:p});return Promise.resolve({error:D.__autherr?{message:D.__autherr}:null})};window.supabase={createClient:function(){return window.__sb}}})();`;
 const base=()=>({profiles:[{user_id:'u1',role:'admin',display_name:'Dean',first_name:'Dean',last_name:'Marko',username:'dean',position:'Owner',employment_date:'2020-01-01',last_login:'2026-11-21T10:00:00Z',is_active:true},{user_id:'u2',role:'site_staff',first_name:'Maria',last_name:'Lopez',username:'maria',position:'Groomer',employment_date:'2024-05-01',last_login:null,is_active:true}],sites:[{site_id:1,name:'Test Room',site_code:'test-room'}],
-skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each'},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each'}],
+skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each',product_group_id:1},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each',product_group_id:1}],
+product_group:[{product_group_id:1,name:'Unassigned'}],
 suppliers:[{supplier_id:1,name:'Test Supplier A'}],
 orders:[{order_id:1,order_number:'T-001',supplier_id:1,site_id:1,order_date:'2026-01-01',order_lines:[{sku_id:1,quantity_ordered:100,unit_price:5,unit_freight:.5,unit_duty:.25,unit_other:.25,landed_unit_cost:6,line_spend:600}]}],
 inventory_records:[{inventory_id:1,order_id:1,sku_id:1,arrival_date:'2026-01-11',quantity_received:100}],
@@ -307,7 +308,7 @@ await T('log page',async()=>{const w=await page('log.html');
  const c=w.calls();ok('Enter in the order number box saves: order then lines',c.some(x=>x.t==='orders'&&x.op==='insert')&&c.some(x=>x.t==='order_lines'&&x.op==='insert'));
  ok('green "Order saved." and stays on the page',/Order saved/.test(w.msgText())&&w.q('#sv')&&!w.q('#sv').disabled)});
 await T('log inline new',async()=>{const w=await page('log.html');w.set(w.q('#sk'),'__new');ok('+ Add new SKU opens the small form',w.q('#nk').style.display==='grid'&&w.q('#nka').disabled);
- w.set(w.q('#nkc'),'NEW-1');ok('Add SKU stays grey until description too',w.q('#nka').disabled);w.set(w.q('#nkd'),'New thing');ok('then turns on',!w.q('#nka').disabled);
+ w.set(w.q('#nkc'),'NEW-1');ok('Add SKU stays grey until description too',w.q('#nka').disabled);w.set(w.q('#nkd'),'New thing');ok('still grey until a group is chosen',w.q('#nka').disabled);w.set(w.q('#nkg'),'1');ok('then turns on',!w.q('#nka').disabled);
  w.key(w.q('#nkc'),'Enter');await sleep(60);ok('Enter adds the SKU: green bar and it is selected',/SKU added/.test(w.msgText())&&w.q('#sk').value==='900');
  w.set(w.q('#su'),'__new');w.set(w.q('#nsn'),'Brand New Co');w.key(w.q('#nsn'),'Enter');await sleep(60);ok('new supplier added inline',/Supplier added/.test(w.msgText()))});
 await T('log from task',async()=>{const w=await page('tasks.html');w.q('[data-id]').click();ok('Log order on a task hands it to log.html via sessionStorage',/PO-777/.test(w.sessionStorage.getItem('task')||''));
@@ -368,7 +369,7 @@ await T('sites',async()=>{const d={sites:[{site_id:1,name:'Test Room',site_code:
  ok('cascade deletes in a safe order and ends with the site',/inventory_records:delete.*order_lines:delete.*orders:delete.*usage_events:delete.*pending_tasks:delete.*sites:delete/.test(seq),seq);ok('shows a deleted message',/deleted/.test(w3.msgText()),w3.msgText())});
 await T('setup',async()=>{const w=await page('setup.html');ok('Add supplier / Add SKU start disabled',w.q('#sa').disabled&&w.q('#ka').disabled);
  ok('unit dropdown has 13 choices',w.qa('#ku option').length===13);w.set(w.q('#sn'),'Acme');ok('Add supplier enables',!w.q('#sa').disabled);w.key(w.q('#sn'),'Enter');await sleep(60);ok('Enter adds supplier, green bar',/Supplier added/.test(w.msgText()));
- w.set(w.q('#kc'),'TEST-1');w.set(w.q('#kd'),'dup');w.__DATA.__errors={'skus.insert':{code:'23505',message:'x'}};w.q('#ka').click();await sleep(60);ok('duplicate SKU says "TEST-1 was already added."',/TEST-1 was already added\./.test(w.msgText()),w.msgText());
+ w.set(w.q('#kc'),'TEST-1');w.set(w.q('#kd'),'dup');w.set(w.q('#kg'),'1');w.__DATA.__errors={'skus.insert':{code:'23505',message:'x'}};w.q('#ka').click();await sleep(60);ok('duplicate SKU says "TEST-1 was already added."',/TEST-1 was already added\./.test(w.msgText()),w.msgText());
  const sup=w.qa('.xdel').find(b=>/supplier Test Supplier A/.test(b.dataset.n));sup.click();await sleep(80);ok('supplier in use: info popup with one OK button',/Can't delete supplier Test Supplier A/.test(w.q('.ov').textContent)&&!w.q('#mn'),w.q('.ov')&&w.q('.ov').textContent)});
 await T('site page',async()=>{const w=await page('site.html',{},'?s=test-room');ok('stock on hand is 70 (100 received - 30 used)',/70/.test(w.q('#app').textContent.match(/On hand at this site[\s\S]{0,200}/)[0]),w.q('#app').textContent.slice(0,200));
  ok('Recent deliveries and Recent usage lists with trash',w.qa('.card h2').map(x=>x.textContent).join('|').includes('Recent deliveries')&&w.qa('.xdel').length>=2);
@@ -645,7 +646,7 @@ await T('log preview rounds like the database',async()=>{const w=await page('log
  w.set(w.q('#p'),'');w.set(w.q('#q'),'');ok('blank boxes show $0.00, no NaN',w.q('#lt').textContent==='$0.00'&&!/NaN/.test(w.q('#lc').textContent),w.q('#lt').textContent)});
 await T('add-SKU options hidden from non-admins',async()=>{const l=fs.readFileSync(root+'log.html','utf8'),st=fs.readFileSync(root+'setup.html','utf8'),sc=fs.readFileSync(root+'scan.html','utf8');
  ok('Log order drops the add-new SKU option for non-admins',/label==="SKU"&&role!=="admin"/.test(l));
- ok('Setup shows the SKU add form only to admins',/role==="admin"\?"":'<p class="m">Only an admin can add a SKU/.test(st)&&/style="\$\{role==="admin"\?"":"display:none"\}"><button class="pri" id="ka"/.test(st));
+ ok('Setup shows the SKU add form only to admins',/const admin=role==="admin"/.test(st)&&/Only an admin can add a SKU/.test(st)&&/style="\$\{admin\?"":"display:none"\}"><button class="pri" id="ka"/.test(st));
  ok('Scan receipt offers + New SKU to admins only',/role==="admin"\?'<option value="__new">\+ New SKU<\/option>'/.test(sc))});
 await T('order date rules',async()=>{const l=fs.readFileSync(root+'log.html','utf8');
  ok('the order date calendar stops at today',/id="od" value="\$\{today\(\)\}" max="\$\{today\(\)\}"/.test(l));
@@ -670,5 +671,45 @@ await T('ordered date follows the receipt (scan.html)',async()=>{const sc=fs.rea
  ok('saving the order writes the form date to the task it closes',/completed_at:new Date\(\)\.toISOString\(\),order_date:date\}\)/.test(sc))});
 {const sa=fs.readFileSync(root+"supabase/functions/send-alerts/index.ts","utf8");ok("send-alerts labels no arrival yet and makes it long overdue past 14 days",/"no arrival yet": "No arrival yet"/.test(sa)&&/LONG_OVERDUE_DAYS/.test(sa))}
 {ok("task-reminders posts nothing when no task is open",fs.readFileSync(root+"supabase/functions/task-reminders/index.ts","utf8").includes("if (!tasks || tasks.length === 0)"))}
+await T('product groups',async()=>{
+ const d={product_group:[{product_group_id:1,name:'Unassigned'},{product_group_id:2,name:'Pet Food'},{product_group_id:3,name:'Kitchen'}],skus:[{sku_id:1,sku_code:'TEST-1',description:'Test item',unit_of_measure:'each',product_group_id:1},{sku_id:2,sku_code:'TEST-2',description:'Second test item',unit_of_measure:'each',product_group_id:2}]};
+ const w=await page('setup.html',d);await sleep(40);
+ ok('setup shows the product groups with their names',/Product groups/.test(w.q('#app').textContent)&&/Unassigned/.test(w.q('#app').textContent)&&/Pet Food/.test(w.q('#app').textContent));
+ ok('a group shows how many SKUs it holds',/1 SKU/.test(w.q('#app').textContent));
+ ok('groups have no delete button: only suppliers and SKUs do',w.qa('.xdel').length===3,String(w.qa('.xdel').length));
+ ok('the group rule in the page: Pet Foods has the same key as Pet Food',w.eval("groupKey('Pet Foods')")===w.eval("groupKey('Pet Food')")&&w.eval("groupKey('Dish ware')")==='dishware');
+ ok('jaroWinkler is 1 for identical text',w.eval("jaroWinkler('kitchen','kitchen')")===1);
+ ok('Kitch vs Kitchen scores about 0.94 (under the 0.95 block)',Math.abs(w.eval("jaroWinkler('kitch','kitchen')")-0.9429)<0.001);
+ ok('similarTo finds the group with the same key',w.eval("similarTo('Pet Foods').g.name")==='Pet Food');
+ w.set(w.q('#gn'),'Pet Foods');w.q('#ga').click();await sleep(60);
+ ok('adding "Pet Foods" when "Pet Food" exists is refused, nothing saved',/same group/.test(w.msgText())&&!w.calls().some(x=>x.t==='product_group'&&x.op==='insert'),w.msgText());
+ w.set(w.q('#gn'),'Kitch');w.q('#ga').click();await sleep(60);
+ ok('typing "Kitch" asks "Did you mean Kitchen?" on screen first',/Did you mean "Kitchen"/.test(w.q('.ov')&&w.q('.ov').textContent||''));
+ w.q('#mn').click();await sleep(60);
+ ok('Cancel on the suggestion creates "Kitch" as typed',w.calls().some(x=>x.t==='product_group'&&x.op==='insert'&&x.p.name==='Kitch'));
+ w.set(w.q('#kc'),'NEW-1');w.set(w.q('#kd'),'New item');
+ ok('Add SKU stays off until a group is chosen',w.q('#ka').disabled);
+ w.set(w.q('#kg'),'2');
+ ok('Add SKU turns on once a group is chosen',!w.q('#ka').disabled);
+ w.q('#ka').click();await sleep(60);
+ ok('the new SKU is saved with its group',w.calls().some(x=>x.t==='skus'&&x.op==='insert'&&x.p.product_group_id===2),JSON.stringify(w.calls().filter(x=>x.t==='skus')));
+ const cb=w.qa('.mv')[0];cb.checked=true;cb.dispatchEvent(new w.Event('change',{bubbles:true}));w.set(w.q('#mg'),'3');
+ ok('Move stays off until a SKU and a group are chosen, then turns on',!w.q('#mb').disabled);
+ w.q('#mb').click();await sleep(40);
+ ok('moving SKUs asks on screen first',/Move 1 SKU to Kitchen\?/.test(w.q('.ov')&&w.q('.ov').textContent||''));
+ w.q('.ov #my').click();await sleep(60);
+ ok('the move saves the new group on the chosen SKU',w.calls().some(x=>x.t==='skus'&&x.op==='update'&&x.p.product_group_id===3));
+ const w2=await page('setup.html',d);await sleep(40);
+ w2.qa('.gedit')[2].click();await sleep(20);
+ ok('rename opens a box with the current name filled in',w2.q('.ov #mt')&&w2.q('.ov #mt').value==='Kitchen');
+ w2.set(w2.q('.ov #mt'),'Kitchen Items');w2.q('.ov #my').click();await sleep(40);
+ ok('rename warns how many SKUs will change before saving',/all 0 SKUs|on all \d+ SKU/.test(w2.q('.ov')&&w2.q('.ov').textContent||''),w2.q('.ov')&&w2.q('.ov').textContent);
+ w2.q('.ov #my').click();await sleep(60);
+ ok('rename updates the group name',w2.calls().some(x=>x.t==='product_group'&&x.op==='update'&&x.p.name==='Kitchen Items'));
+ const pu=await page('setup.html',Object.assign({},d,{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]}));await sleep(40);
+ ok('a purchaser cannot add, rename or move groups or SKUs',!pu.q('#ga')&&pu.q('#ka').parentElement.style.display==='none'&&!pu.q('#mb')&&!pu.qa('.gedit').length&&/Only an admin can add, rename or move/.test(pu.q('#app').textContent));
+ ok('a purchaser sees the group names',/Pet Food/.test(pu.q('#app').textContent));
+ const lg=await page('log.html',d);await sleep(40);
+ ok('Log order inline SKU add needs a group',!!lg.q('#nkg')&&/Choose a group/.test(lg.q('#nkg').textContent))});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

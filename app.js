@@ -40,7 +40,7 @@ const sb=supabase.createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_KEY);
  * S.me = the signed-in user ({id,name}). S.lines = order lines being typed on log.html.
  * S.task = a pending task being turned into an order. role = admin, purchaser or site_staff.
  */
-const S={sites:[],skus:[],sup:[],task:null,lines:[]};let role="none";
+const S={sites:[],skus:[],sup:[],groups:[],task:null,lines:[]};let role="none";
 /*
  * today() gives YYYY-MM-DD, the format <input type=date> uses, so dates compare correctly as text.
  * [P7, Dec 14 2026] "Today" is the date in the BUSINESS TIMEZONE (BIZ_TZ), which an admin sets on the dashboard
@@ -334,7 +334,7 @@ function askChoice(title,body,choices,o){o=o||{};return new Promise(res=>{
  */
 function askText(title,body,o){o=o||{};return new Promise(res=>{
   const d=document.createElement("div");d.className="ov";
-  d.innerHTML=`<div class="mod" role="dialog" aria-modal="true"><h3>${H(title)}</h3>${body?`<p>${H(body)}</p>`:""}<p><input id="mt" type="text" autocomplete="${H(o.auto||"new-password")}" autocapitalize="none" spellcheck="false" placeholder="${H(o.ph||"")}" style="width:100%;box-sizing:border-box"></p><div class="mb"><button id="mn">Cancel</button><button id="my" class="pri">${H(o.ok||"OK")}</button></div></div>`;
+  d.innerHTML=`<div class="mod" role="dialog" aria-modal="true"><h3>${H(title)}</h3>${body?`<p>${H(body)}</p>`:""}<p><input id="mt" type="text" autocomplete="${H(o.auto||"new-password")}" autocapitalize="none" spellcheck="false" placeholder="${H(o.ph||"")}" value="${H(o.value||"")}" style="width:100%;box-sizing:border-box"></p><div class="mb"><button id="mn">Cancel</button><button id="my" class="pri">${H(o.ok||"OK")}</button></div></div>`;
   document.body.appendChild(d);
   const t=d.querySelector("#mt");
   const kd=e=>{if(e.key==="Escape"){e.stopPropagation();done(null)}};
@@ -345,14 +345,43 @@ function askText(title,body,o){o=o||{};return new Promise(res=>{
   d.onclick=e=>{if(e.target===d)done(null)};t.focus();
 })}
 
+/* ---------- Product groups [Dec 21 2026] ----------
+ * WHAT: the helpers that stop a duplicate group name. The DATABASE is the real guard (migration 026: a unique key and a
+ *   Jaro-Winkler trigger at 0.95). These copies run in the page so the person gets a helpful message or a "Did you mean" first.
+ * WHY SAME RULE TWICE: the page cannot be trusted alone (anyone can call the database), and the database cannot offer a suggestion.
+ * groupKey(n) = the SQL rule in migration 026: letters and digits only, lower case, a trailing "s" dropped when longer than 3
+ *   characters, so "Pet Foods" and "Dish ware" match "Pet Food" and "Dishware".
+ * jaroWinkler(a,b) = the same score as private.jaro_winkler in SQL, 0 to 1. Plain code, no library (you asked for none).
+ * similarTo(name, exceptId) = the closest existing group, with its score, or null if nothing is 0.85 or more similar.
+ * SOURCE: Jaro, M. (1989) and Winkler, W. (1990) string comparison; PostgreSQL docs for regular expressions ([[:alnum:]]).
+ */
+const groupKey=n=>{const k=String(n||"").toLowerCase().replace(/[^\p{L}\p{N}]/gu,"");return k.length>3&&k.endsWith("s")?k.slice(0,-1):k};
+function jaroWinkler(a,b){
+  const s1=String(a),s2=String(b),l1=s1.length,l2=s2.length;
+  if(!l1&&!l2)return 1;if(!l1||!l2)return 0;
+  const w=Math.max(Math.max(l1,l2)/2-1,0)|0,m1=new Array(l1).fill(false),m2=new Array(l2).fill(false);
+  let matches=0,trans=0,k=0;
+  for(let i=0;i<l1;i++){for(let j=Math.max(0,i-w);j<=Math.min(l2-1,i+w);j++){if(!m2[j]&&s1[i]===s2[j]){m1[i]=m2[j]=true;matches++;break}}}
+  if(!matches)return 0;
+  for(let i=0;i<l1;i++){if(m1[i]){while(!m2[k])k++;if(s1[i]!==s2[k])trans++;k++}}
+  const jaro=(matches/l1+matches/l2+(matches-trans/2)/matches)/3;
+  let p=0;while(p<4&&p<Math.min(l1,l2)&&s1[p]===s2[p])p++;
+  return jaro>0.7?jaro+p*0.1*(1-jaro):jaro;
+}
+function similarTo(name,exceptId){
+  const k=groupKey(name);
+  const best=S.groups.filter(g=>g.product_group_id!=exceptId).map(g=>({g,s:groupKey(g.name)===k?1:jaroWinkler(k,groupKey(g.name))})).sort((a,b)=>b.s-a.s)[0];
+  return best&&best.s>=0.85?best:null;
+}
+
 /* ---------- Sign in, data loading, page start ---------- */
 /*
  * Loads the three dropdown lists every page needs. Called by start() and refresh().
  */
 async function loadData(){
-  const r=await Promise.all([Q(sb.from("sites").select("*").order("name")),Q(sb.from("skus").select("*").order("sku_code")),Q(sb.from("suppliers").select("*").order("name")),bizTz()]);
-  S.sites=r[0]||[];S.skus=r[1]||[];S.sup=r[2]||[];
-  if(r[3])BIZ_TZ=r[3];
+  const r=await Promise.all([Q(sb.from("sites").select("*").order("name")),Q(sb.from("skus").select("*").order("sku_code")),Q(sb.from("suppliers").select("*").order("name")),Q(sb.from("product_group").select("*").order("name")),bizTz()]);
+  S.sites=r[0]||[];S.skus=r[1]||[];S.sup=r[2]||[];S.groups=r[3]||[];
+  if(r[4])BIZ_TZ=r[4];
 }
 // The business timezone from the database (migration 011). Silent on any error: the pages keep Central.
 async function bizTz(){
