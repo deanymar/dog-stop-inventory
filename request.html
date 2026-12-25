@@ -30,8 +30,11 @@ body.ds header{background:var(--red);color:var(--surface);border-bottom:5px soli
 body.ds header .brand{color:var(--surface);text-transform:uppercase;letter-spacing:.06em;font-weight:800;font-size:16px}
 body.ds header nav a{color:var(--surface);min-height:44px;display:inline-flex;align-items:center}
 body.ds header nav a:hover,body.ds header nav a.on{background:rgba(255,255,255,.16)}
+/* Menu and profile buttons: 44px tap targets, and their padding reset so the icon has room (the general button rule above would squeeze it to nothing). */
+body.ds header .hb,body.ds header .pfb{width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
 body.ds header .hb{background:transparent;color:var(--surface);border-color:rgba(255,255,255,.6)}
-body.ds header .pfb{background:var(--surface);border-color:var(--surface)}
+body.ds header .pfb{background:var(--surface);color:var(--red);border-color:var(--surface)}
+body.ds header .hb svg,body.ds header .pfb svg{width:24px;height:24px;stroke:currentColor}
 body.ds header .badge{background:var(--surface);color:var(--red)}
 body.ds header.compact nav{background:var(--red);border-bottom:none}
 body.ds header .pmenu{background:var(--card)}
