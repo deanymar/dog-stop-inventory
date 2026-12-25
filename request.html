@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  FILE: request.html = REQUEST SUPPLIES. Staff ask for supplies a site needs. Each request becomes an open task for purchasers.
+  Writes: nothing directly. Calls the database function create_supply_request (migration 028), which checks access, then
+  writes supply_requests, supply_request_lines and one pending_tasks row in a single step.
+  Reads: sites and skus (from app.js loadData). Items are picked from the SKU list, code and description shown.
+  [P6, Dec 25 2026] Part of the Order Tracker. Loads: supabase-js (CDN), config.js, app.js, then the script below.
+  Read README.md first and CODE_MAP.md to find any function.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Request supplies · Order Tracker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="msg"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script>
+/* ---------- Request supplies ---------- */
+/*
+ * WHAT [P6]: staff list the supplies a site needs. Each line is one SKU with a quantity. The request is saved by the
+ * database function create_supply_request, which refuses sites the person is not assigned to (unless admin or purchaser).
+ * WHY: approved Dec 25 2026. The request appears on Pending tasks; a purchaser claims it and logs the order.
+ */
+function requestPage(){
+  S.reqLines=[];
+  const skl=k=>k.sku_code+" "+k.description;
+  $("#app").innerHTML=I("Ask for supplies this site needs. Pick each item from the list and enter how many. A purchaser will see the request on Pending tasks and order it.")+`<div class="card"><h2>Request</h2><div class="g"><label>Site<select id="rs">${opt(S.sites,"site_id","name")}</select></label><label>Needed by (optional)<input type="date" id="rd"></label><label>Note (optional)<input id="rn" maxlength="500"></label></div></div>
+  <div class="card"><h2>Items</h2><div class="g" data-enter="#ra"><label>Item<select id="rk">${opt(S.skus,"sku_id",skl)}</select></label><label>Quantity<input type="number" step="any" min="0" id="rq"></label></div><p><button id="ra">Add item</button></p><div id="rl" style="margin-top:10px"></div></div>
+  <button class="pri" id="rsend" disabled>Send request</button>`;
+  // Redraws the items table and enables Send only when there is at least one item and a site.
+  const draw=()=>{
+    $("#rl").innerHTML=S.reqLines.length?`<table><tr><th>Item</th><th>Quantity</th><th></th></tr>${S.reqLines.map((l,i)=>{const k=S.skus.find(x=>x.sku_id==l.sku_id);return`<tr><td>${H(k?skl(k):"Item")}</td><td>${l.quantity}</td><td style="white-space:nowrap"><button class="del" data-i="${i}" title="Remove item" aria-label="Remove item">${TRASH}</button></td></tr>`}).join("")}</table>`:'<p class="m">No items added yet.</p>';
+    $("#rsend").disabled=!(S.reqLines.length&&$("#rs").value);
+    document.querySelectorAll("#rl .del").forEach(b=>b.onclick=async()=>{if(await ask("Remove this item from the request?","",{ok:"Remove"})){S.reqLines.splice(+b.dataset.i,1);draw()}});
+  };
+  // Add-item checks: an item must be chosen, the quantity more than 0, and the same item cannot appear twice
+  // (the database enforces this too; this gives a readable message first).
+  $("#ra").onclick=()=>{
+    const k=$("#rk").value,q=+$("#rq").value;
+    if(!k)return msg("Choose an item.",1);
+    if(!(q>0))return msg("Enter a quantity more than 0.",1);
+    if(S.reqLines.some(l=>l.sku_id==k))return msg("That item is already on the request. Remove it first to change the quantity.",1);
+    S.reqLines.push({sku_id:+k,quantity:q});$("#rq").value="";draw();
+  };
+  $("#rs").onchange=draw;
+  $("#rsend").onclick=async()=>{
+    if(!S.reqLines.length)return msg("Add at least one item.",1);
+    $("#rsend").disabled=true;
+    const id=await Q(sb.rpc("create_supply_request",{p_site_id:+$("#rs").value,p_needed_by:$("#rd").value||null,p_note:$("#rn").value.trim()||null,p_lines:S.reqLines.map(l=>({sku_id:l.sku_id,quantity:l.quantity}))}),{});
+    if(!id){draw();return}
+    msg("Request sent. A purchaser will see it on Pending tasks.");S.reqLines=[];$("#rd").value="";$("#rn").value="";draw();
+  };
+  draw();
+}
+/*
+ * Boot the page.
+ */
+start("request",requestPage);
+</script>
+</body>
+</html>

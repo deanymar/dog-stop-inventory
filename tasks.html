@@ -2,6 +2,9 @@
 <!--
   FILE: tasks.html = PENDING TASKS. The to-do list behind the red Tasks badge.
   Reads/writes: pending_tasks. Hands a task to log.html through sessionStorage.
+  [P6, Dec 25 2026] Supply requests from request.html also appear here, with their items. A purchaser can Claim one
+  (records who took it and when; the database limits the update to admin and purchaser). Log order on a supply request
+  hands its items to log.html.
   Part of the Order Tracker. Loads: supabase-js (CDN), config.js, app.js, then the script below.
   Dates are approximate: P1 planning ~Nov 16-17 2026, P2 first app ~Nov 17, P3 fixes from QA testing ~Nov 17-19, P4 page split, popups, receipt page ~Nov 19-20. See README 'How dates are given'.
   Read README.md first and CODE_MAP.md to find any function.
@@ -25,12 +28,28 @@
  * Purpose [P1]: orders placed outside the system (phone, supplier portal) are easy to forget. A task is a reminder
  * with an order number or note; "Log order" opens log.html with it pre-filled; saving the order marks the task done.
  * Task label is shown as plain words (log_external_order -> Log external order), your request Nov 20.
+ * [P6, Dec 25 2026] Supply requests: the task shows the site, needed-by date, note and items. Claim records who took it
+ * (claimed_by, claimed_at). The claim is refused if someone already has it. No names are shown, only "by you" or "claimed".
  */
 async function tasksPage(){
-  const t=await Q(sb.from("pending_tasks").select("*").eq("status","open").order("created_at"))||[];
-  $("#app").innerHTML=I("Orders placed outside this system that still need to be logged. The number on the Tasks badge is how many are open. Click Log order on a task to enter it.")+`<div class="card"><h2>Open tasks</h2>${t.length?t.map(x=>`<div class="bar" style="align-items:center;margin:0 0 8px"><span style="flex:1">${H(String(x.task_type||"task").replace(/_/g," ").replace(/^./,c=>c.toUpperCase()))}: ${H(x.reference||"no reference")}</span>${x.receipt_id?`<button data-scan="1" class="pri">Review receipt</button>`:`<button data-id="${x.task_id}" class="pri">Log order</button>`}<button class="xdel" data-k="task_id" data-i="${x.task_id}" data-n="task ${H(x.reference||"with no reference")}" title="Delete" aria-label="Delete">${TRASH}</button></div>`).join(""):'<p class="m">Nothing pending. Add a task when an order is placed outside the system.</p>'}</div>
+  const t=await Q(sb.from("pending_tasks").select("*,supply_requests(request_id,site_id,needed_by,note,supply_request_lines(sku_id,quantity))").eq("status","open").order("created_at"))||[];
+  // Supply request details: site, needed-by date, items (code and description) and note.
+  const det=x=>{const r=x.supply_requests;if(!r)return"";const site=(S.sites.find(s=>s.site_id==r.site_id)||{}).name||"Site";
+    const items=(r.supply_request_lines||[]).map(l=>{const k=S.skus.find(s=>s.sku_id==l.sku_id);return H(l.quantity+" x "+(k?k.sku_code+" "+k.description:"item"))}).join("<br>");
+    return`<div class="m">Site: ${H(site)}${r.needed_by?" · Needed by "+H(r.needed_by):""}</div><div>${items}</div>${r.note?`<div class="m">Note: ${H(r.note)}</div>`:""}`};
+  const claim=x=>!x.claimed_by?"Not claimed":(x.claimed_by===S.me.id?"Claimed by you":"Claimed");
+  $("#app").innerHTML=I("Orders placed outside this system that still need to be logged, and supply requests from sites. The number on the Tasks badge is how many are open. Claim a supply request to show you are ordering it, then click Log order.")+`<div class="card"><h2>Open tasks</h2>${t.length?t.map(x=>`<div class="bar" style="align-items:flex-start;margin:0 0 8px;flex-wrap:wrap"><div style="flex:1;min-width:0"><span>${x.supply_request_id?H(x.reference||"Supply request"):H(String(x.task_type||"task").replace(/_/g," ").replace(/^./,c=>c.toUpperCase()))+": "+H(x.reference||"no reference")}</span>${x.supply_request_id?det(x)+`<div class="m">${claim(x)}</div>`:""}</div>${x.receipt_id?`<button data-scan="1" class="pri">Review receipt</button>`:""}${x.supply_request_id&&!x.claimed_by?`<button data-claim="${x.task_id}">Claim</button>`:""}${x.receipt_id?"":`<button data-id="${x.task_id}" class="pri">Log order</button>`}<button class="xdel" data-k="task_id" data-i="${x.task_id}" data-n="task ${H(x.reference||"with no reference")}" title="Delete" aria-label="Delete">${TRASH}</button></div>`).join(""):'<p class="m">Nothing pending. Add a task when an order is placed outside the system.</p>'}</div>
   <div class="card"><h2>Add task</h2><div class="g"><label>Order number or note<input id="tr"></label><label>SKU (optional)<select id="ts"><option value="">None</option>${opt(S.skus,"sku_id","sku_code")}</select></label><label>Site (optional)<select id="tl"><option value="">None</option>${opt(S.sites,"site_id","name")}</select></label><label>Supplier (optional)<select id="tsu"><option value="">None</option>${opt(S.sup,"supplier_id","name")}</select></label><label>Order date (optional)<input type="date" id="tod"></label></div><p><button id="ta">Add task</button></p></div>`;
-  document.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{sessionStorage.setItem("task",JSON.stringify(t.find(x=>x.task_id==b.dataset.id)));location.href="log.html"});
+  // Claim: the update only succeeds while claimed_by is still empty, so two purchasers cannot both take it.
+  document.querySelectorAll("[data-claim]").forEach(b=>b.onclick=async()=>{
+    const r=await Q(sb.from("pending_tasks").update({claimed_by:S.me.id,claimed_at:new Date().toISOString()}).eq("task_id",b.dataset.claim).is("claimed_by",null).select());
+    if(r===null)return;
+    if(!r.length)return msg("Someone else has already claimed this request.",1);
+    msg("Claimed. Click Log order when you have placed it.");refresh();
+  });
+  // Log order: pass the task to log.html. A supply request also passes its items (sku_id and quantity only).
+  document.querySelectorAll("[data-id]").forEach(b=>b.onclick=()=>{const x=t.find(y=>y.task_id==b.dataset.id);const r=x.supply_requests;
+    sessionStorage.setItem("task",JSON.stringify(r?Object.assign({},x,{lines:(r.supply_request_lines||[]).map(l=>({sku_id:l.sku_id,quantity:l.quantity}))}):x));location.href="log.html"});
   document.querySelectorAll("[data-scan]").forEach(b=>b.onclick=()=>{location.href="scan.html"});bindDel();
   $("#ta").onclick=async()=>{if(!$("#tr").value.trim())return msg("Enter an order number or note.",1);
     const r=await W(sb.from("pending_tasks").insert({reference:$("#tr").value.trim(),sku_id:$("#ts").value||null,site_id:$("#tl").value||null,supplier_id:$("#tsu").value||null,order_date:$("#tod").value||null,status:"open"}));
