@@ -212,7 +212,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `scan.html` | 73 | `review()` | function |
 | `scan.html` | 36 | `todayCentral()` | value/arrow function (D70) |
 | `scan.html` | 38 | `setTaskDate()` | function (D70) |
-| `history.html` | 29 | `historyPage()` | function |
+| `history.html` | 29 | `historyPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D84) |
 | `tasks.html` | 29 | `tasksPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D79) |
 | `request.html` | 31 | `requestPage()` | function (P6, Dec 25 2026). Page-scoped DOG System v2 look (`body.ds`, D77) |
 | `sites.html` | 31 | `sitesPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D78) |
