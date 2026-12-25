@@ -205,7 +205,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `index.html` | 94 | `stockCard()` | function |
 | `index.html` | 110 | `slack()` | function |
 | `index.html` | 129 | `usageCard()` | function |
-| `log.html` | 31 | `logPage()` | function |
+| `log.html` | 31 | `logPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D83) |
 | `scan.html` | 28 | `SCHEMA` | value/arrow function |
 | `scan.html` | 34 | `rpt` | value/arrow function |
 | `scan.html` | 40 | `scanPage()` | function |
