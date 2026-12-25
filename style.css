@@ -7,6 +7,12 @@
  */
 :root{--bg:#f4f5f2;--card:#fff;--ink:#1d2830;--mute:#5d6b75;--line:#d9ddd8;--a:#0f6b6b;--w:#c98a16;--d:#b3382c;--m1:#b3382c;--m2:#d9b20f;--m3:#5f9e3a;--m4:#1f6b34}
 @media(prefers-color-scheme:dark){:root{--bg:#141a1e;--card:#1c2429;--ink:#e6ebe8;--mute:#98a6ae;--line:#2d383f;--a:#46b5b0;--w:#e0a640;--d:#e8776b;--m1:#e8776b;--m2:#f0cc4a;--m3:#8cc96b;--m4:#3fa866}}
+/* NO WHITE FLASH BETWEEN PAGES [Dec 25 2026, D92]: the page background also covers the whole window (html), so the browser never
+   paints white while the next page loads. @view-transition gives a short fade between pages in browsers that support it (Chrome,
+   Edge, recent Safari). Reduced-motion users get no fade. Colour comes from --bg, so light and dark mode both follow the device. */
+html{background:var(--bg)}
+@view-transition{navigation:auto}
+@media (prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root){animation:none}}
 /* MATCH SUGGESTIONS [Dec 16 2026]: one box per suggested SKU or supplier, the same width as its field. Border colour = how close the match is:
    --m1 red 0-25% Weak, --m2 yellow 26-50% Possible, --m3 green 51-75% Likely, --m4 dark green above 75% Strong. Each box also says the word. */
 .sugg{display:block;font-size:13px;color:var(--mute);margin:6px 0 0}
