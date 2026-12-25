@@ -74,6 +74,14 @@ body.ds table th,body.ds table td{padding:12px 16px;border-bottom:1px solid var(
 body.ds table th{font-size:14px;color:var(--mute);font-weight:600}
 /* Green and red message bar (msg in app.js) keeps its colours; only the font and radius follow the system. */
 body.ds #msg{border-radius:9px;font-size:16px}
+/* Orders tabs ("Type it in" / "From a receipt") as a box with two tabs, not a toggle. [DESIGN v2, Dec 25 2026, D91]
+   Same rules as log.html (D90). Tabs are 44px tall for touch. This page only. */
+body.ds .tabs{max-width:1032px;margin:24px auto 0;background:var(--card);border:1px solid var(--line);border-radius:12px 12px 0 0;padding:0 8px;display:flex;gap:4px;border-bottom:none}
+body.ds .tabs a{min-height:44px;display:inline-flex;align-items:center;padding:12px 18px;border:none;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mute);font-weight:600;text-decoration:none}
+body.ds .tabs a:hover{color:var(--ink);background:var(--red-tint)}
+body.ds .tabs a.on{color:var(--red-dark);border-bottom-color:var(--red);font-weight:700}
+body.ds .tabs + main{padding-top:0}
+@media(max-width:620px){body.ds .tabs{max-width:none;margin:16px 16px 0}body.ds .tabs + main{padding-top:0}}
 </style>
 </head>
 <body class="ds">
