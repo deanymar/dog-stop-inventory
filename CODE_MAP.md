@@ -218,7 +218,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `sites.html` | 31 | `sitesPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D78) |
 | `setup.html` | 30 | `setupPage()` | function |
 | `site.html` | 30 | `sitePage()` | function |
-| `account.html` | 35 | `accountPage()` | function |
+| `account.html` | 35 | `accountPage()` | function. Page-scoped DOG System v2 look (`body.ds`, D80) |
 | `people.html` | 37 | `ACC` | value/arrow function |
 | `people.html` | 38 | `ACCHELP` | value/arrow function |
 | `people.html` | 39 | `KEY` | value/arrow function |
