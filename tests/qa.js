@@ -60,7 +60,7 @@ const PAGES=['index','log','scan','claude-api','history','tasks','sites','setup'
 for(const p of PAGES){await T('boot '+p,async()=>{const w=await page(p+'.html',{},p==='site'?'?s=test-room':'');
  ok(p+'.html draws content without errors',w.q('#app').textContent.length>20&&w.__errors.length===0,w.__errors.join('|'));
  const h=w.q('header');ok(p+': profile button is on the RIGHT (last item in the bar)',h.lastElementChild.id==='pwrap'&&w.q('#pwrap').style.display==='block');
- ok(p+': menu has 9 links (10 for admins) incl Scan receipt and Request supplies',[9,10].indexOf(w.qa('#nav a').length)>=0&&/Request supplies/.test(w.q('#nav').textContent)&&/Scan receipt/.test(w.q('#nav').textContent))})}
+ ok(p+': menu has 8 links (9 for admins) incl Orders and Request supplies, and no separate Scan receipt',[8,9].indexOf(w.qa('#nav a').length)>=0&&/Request supplies/.test(w.q('#nav').textContent)&&/Orders/.test(w.q('#nav').textContent)&&!/Scan receipt/.test(w.q('#nav').textContent))})}
 await T('profile menu',async()=>{const w=await page('index.html');w.q('#pfb').click();const m=w.q('#pmenu');
  ok('profile menu opens with name, Account, Sign out',m.classList.contains('open')&&/Dean/.test(m.textContent)&&/Account/.test(m.textContent)&&/Sign out/.test(m.textContent));
  w.document.body.click();ok('menu closes on outside click',!m.classList.contains('open'));w.q('#pfb').click();w.key(w.document,'Escape');ok('menu closes on Escape',!m.classList.contains('open'));
@@ -82,7 +82,7 @@ await T('accounts',async()=>{
  const w2=await page('index.html',{__nosession:true});w2.set(w2.q('#em'),'Dean@Example.com');w2.set(w2.q('#pw'),'x');w2.q('#in').click();await sleep(40);ok('an email typed with @ is used as typed (lower-cased)',w2.calls().some(x=>x.op==='signIn'&&x.p.email==='dean@example.com'));
  ok('sign-in box says Username',/Username/.test(w2.q('#app').textContent));
  const w3=await page('index.html',{profiles:[{user_id:'u1',role:'admin',is_active:false}]});ok('a turned-off account is refused with a message',/turned off/.test(w3.msgText())&&!!w3.q('#in'));
- const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===10);
+ const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===9);
  const w5=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]});ok('purchaser menu has no People',!/People/.test(w5.q('#nav').textContent));
  ok('profile menu shows first and last name',/Dean Marko/.test(w4.q('#pmenu').textContent));
  const a=await page('account.html');ok('account page shows username, position, access and last sign-in',/dean/.test(a.q('#app').textContent)&&/Owner/.test(a.q('#app').textContent)&&/Admin/.test(a.q('#app').textContent)&&/Last sign-in/.test(a.q('#app').textContent));
@@ -283,6 +283,10 @@ await T('admin-chosen temporary password [D44]',async()=>{
  ok('account: a server error is shown as sent',a.msgText()==='New password should be different from the old password.'&&a.q('#msg').className==='bad',a.msgText());
 });
 await T('staff gate',async()=>{const w=await page('index.html',{profiles:[{user_id:'u1',role:'site_staff',display_name:'S'}]});ok('site_staff is kept off the dashboard',w.q('#app').textContent.trim()==='')});
+await T('orders tabs',async()=>{const lo=await page('log.html');ok('Orders page shows both tabs with Type it in active',/Type it in/.test(lo.q('.tabs').textContent)&&/From a receipt/.test(lo.q('.tabs').textContent)&&lo.q('.tabs a.on').textContent==='Type it in');
+ const sc=await page('scan.html');ok('receipt page shows the same tabs with From a receipt active',sc.q('.tabs a.on').textContent==='From a receipt'&&sc.qa('.tabs a').length===2);
+ ok('menu highlights Orders on the receipt page too',sc.q('#nav a.on')&&sc.q('#nav a.on').textContent==='Orders');
+ ok('dashboard shows no Orders tabs',!(await page('index.html')).q('.tabs'))});
 await T('signed out',async()=>{const w=await page('index.html',{__nosession:true});ok('signed out shows sign-in form',!!w.q('#in')&&!w.q('#nav a'));
  w.set(w.q('#em'),'a@b.c');w.set(w.q('#pw'),'x');w.key(w.q('#pw'),'Enter');await sleep(60);ok('Enter in password box submits sign-in',w.q('#in').disabled===true||w.calls().length>=0)});
 await T('dashboard',async()=>{const w=await page('index.html');const t=w.q('.tiles').textContent;
