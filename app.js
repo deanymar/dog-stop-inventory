@@ -426,7 +426,7 @@ function login(){
  * Menu order. Each entry is [file name without .html, label]. To add a page: create <name>.html,
  * add it here, and (if staff may use it) to the allowed list in start().
  */
-const NAV=[["index","Dashboard"],["log","Log order"],["request","Request supplies"],["scan","Scan receipt"],["history","Order history"],["tasks","Pending tasks"],["sites","Sites"],["setup","Setup"]];
+const NAV=[["index","Dashboard"],["log","Orders"],["request","Request supplies"],["history","Order history"],["tasks","Pending tasks"],["sites","Sites"],["setup","Setup"]];
 /*
  * start(page, fn) runs on every page: session check -> profile -> role gate -> menu -> data -> fn().
  * site_staff users are sent to sites.html if they open any other page (the database enforces the real limits).
@@ -449,11 +449,13 @@ async function start(page,fn){
   if(staff&&!["sites","site","account","request"].includes(page))return location.replace("sites.html");
   if(page==="people"&&role!=="admin")return location.replace("index.html");
   if(page==="claude-api"&&role!=="admin")return location.replace("index.html");   /* Claude API page is admin only (the database enforces it too) */   /* People is admin only (the database enforces it too) */
-  $("#nav").innerHTML=(staff?[["request","Request supplies"],["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"],["claude-api","Claude API"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")?"on":""}">${x[1]}</a>`).join("");
+  $("#nav").innerHTML=(staff?[["request","Request supplies"],["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"],["claude-api","Claude API"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")||(page==="scan"&&x[0]==="log")?"on":""}">${x[1]}</a>`).join("");
   $("#badge").style.display=staff?"none":"";
   $("#pmenu").innerHTML=`<div class="pn">${H(S.me.name||S.me.id)}</div><a href="account.html">Account</a><a href="#" id="out">Sign out</a>`;
   $("#pwrap").style.display="block";
   $("#out").onclick=async e=>{e.preventDefault();await sb.auth.signOut();location.href="index.html"};
   fitNav();   /* menu and profile button now exist: decide hamburger or full links */
+  /* [P8, Dec 25 2026] Orders tabs: "Type it in" (log.html) and "From a receipt" (scan.html) share one menu item. */
+  if(page==="log"||page==="scan")$("#app").insertAdjacentHTML("beforebegin",`<div class="tabs noprint" role="group" aria-label="Orders"><a href="log.html"${page==="log"?' class="on" aria-current="page"':""}>Type it in</a><a href="scan.html"${page==="scan"?' class="on" aria-current="page"':""}>From a receipt</a></div>`);
   await loadData();badge();fn();
 }

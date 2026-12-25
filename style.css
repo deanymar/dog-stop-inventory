@@ -98,3 +98,7 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .drop{border:2px dashed var(--line);border-radius:6px;padding:24px 16px;text-align:center}
 .drop.over{border-color:var(--a);background:var(--bg)}
 .drop .m{margin:8px 0 0}
+/* ORDERS TABS [P8, Dec 25 2026]: "Type it in" and "From a receipt" share one menu item. Same look as the menu links. */
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.tabs a{min-height:44px;display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none}
+.tabs a.on{background:var(--card);border-color:var(--a);color:var(--a);font-weight:600}
