@@ -39,8 +39,15 @@ body.ds header .hb,body.ds header .pfb{width:44px;height:44px;min-width:44px;min
 body.ds header .hb{background:transparent;color:var(--surface);border-color:rgba(255,255,255,.6)}
 body.ds header .pfb{background:var(--surface);color:var(--red);border-color:var(--surface)}
 body.ds header .hb svg,body.ds header .pfb svg{width:24px;height:24px;stroke:currentColor}
-/* Tabs (Orders menu on this page's sister page, and any tab row) keep a 44px touch height. */
-body.ds .tabs a{min-height:44px}
+/* Orders tabs ("Type it in" / "From a receipt") as a box with two tabs, not a toggle. [DESIGN v2, Dec 25 2026, D90]
+   The strip sits in its own box above the page card. The active tab is marked with a red underline and bold red text.
+   Tabs are 44px tall for touch. Applies to this page only; scan.html gets the same rules after its own PR. */
+body.ds .tabs{max-width:1032px;margin:24px auto 0;background:var(--card);border:1px solid var(--line);border-radius:12px 12px 0 0;padding:0 8px;display:flex;gap:4px;border-bottom:none}
+body.ds .tabs a{min-height:44px;display:inline-flex;align-items:center;padding:12px 18px;border:none;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--mute);font-weight:600;text-decoration:none}
+body.ds .tabs a:hover{color:var(--ink);background:var(--red-tint)}
+body.ds .tabs a.on{color:var(--red-dark);border-bottom-color:var(--red);font-weight:700}
+body.ds .tabs + main{padding-top:0}
+@media(max-width:620px){body.ds .tabs{max-width:none;margin:16px 16px 0}body.ds .tabs + main{padding-top:0}}
 /* Layout: 1080px wide, 24px gutters on desktop, 16px on phones. */
 body.ds main{max-width:1080px;padding:24px 24px 40px}
 @media(max-width:620px){body.ds main{padding:16px 16px 30px}}
