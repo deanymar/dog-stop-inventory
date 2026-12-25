@@ -10,7 +10,7 @@ Phases and dates are approximate: P1 ~Nov 16-17 2026, P2 ~Nov 17, P3 ~Nov 17-19,
 |---|---|---|
 | `index.html` or `/` | `index.html` | `dash()`, `draw()`. Page-scoped DOG System v2 look (`body.ds`, D87) |
 | `log.html` | `log.html` | `logPage()` |
-| `scan.html` | `scan.html` | `scanPage()`, `review()` |
+| `scan.html` | `scan.html` | `scanPage()`, `review()`. Page-scoped DOG System v2 look (`body.ds`, D88) |
 | `history.html` | `history.html` | `historyPage()` |
 | `tasks.html` | `tasks.html` | `tasksPage()` |
 | `request.html` | `request.html` | `requestPage()` (Request supplies, P6) |
