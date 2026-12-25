@@ -18,7 +18,7 @@ Phases and dates are approximate: P1 ~Nov 16-17 2026, P2 ~Nov 17, P3 ~Nov 17-19,
 | `setup.html` | `setup.html` | `setupPage()` |
 | `site.html?s=<site_code>` (QR code target) | `site.html` | `sitePage(code)` |
 | `account.html` | `account.html` | `accountPage()` |
-| `people.html` (admin only) | `people.html` | `peoplePage()`, `fn()`, Business settings card |
+| `people.html` (admin only) | `people.html` | `peoplePage()`, `fn()`, Business settings card. Page-scoped DOG System v2 look (`body.ds`, D86) |
 
 Every page file has the same skeleton: `<main id="app">` (the page draws itself here), `<div id="msg">` (green/red bar), then scripts in this order: supabase-js, (qrcodejs on sites only), `config.js`, `app.js`, the page's own script ending in `start("<page>", <function>)`.
 
