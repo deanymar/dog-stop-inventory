@@ -255,6 +255,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | D78 | P8, Dec 25 2026 | Sites and QR codes (`sites.html`) uses the same page-scoped DOG System v2 look as D77 (`<body class="ds">` and a page style block). Its card delete buttons get 44px touch targets. QR codes and `sitePath()` are unchanged | Second page in the one-page-at-a-time rollout, smallest first. Same choices as D77 |
 | D79 | P8, Dec 25 2026 | Pending tasks (`tasks.html`) uses the same page-scoped DOG System v2 look as D77 and D78 (`<body class="ds">` and a page style block). Claim, Log order and Review receipt buttons keep their behaviour; card delete buttons are 44px. Logic is unchanged | Third page in the one-page-at-a-time rollout. Same choices as D77 |
 | D80 | P8, Dec 25 2026 | Account (`account.html`) uses the same page-scoped DOG System v2 look as D77 to D79 (`<body class="ds">` and a page style block). Password change, sign-out buttons and the strength hint keep their behaviour; the hint's amber text now uses the darker `#854D0E` token, which passes contrast | Fourth page in the one-page-at-a-time rollout. Same choices as D77 |
+| D81 | P8, Dec 25 2026 | Site page (`site.html`, the QR code landing page) uses the same page-scoped DOG System v2 look as D77 to D80 (`<body class="ds">` and a page style block). Edit and delete icons on the delivery and usage rows are 44px touch targets. Usage, delivery and stock logic is unchanged. `sitePath()` is unchanged | Fifth page in the one-page-at-a-time rollout. Same choices as D77 |
 
 ## 9. Testing
 
