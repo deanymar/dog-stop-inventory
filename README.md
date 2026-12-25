@@ -120,6 +120,9 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | `receipt_scans`, `item_aliases`, `supplier_aliases` | P5 learning loop (see D28): review log with corrections; remembered item wording per supplier -> SKU; remembered supplier wording -> supplier |
 | `ai_usage_log` | P5: `event` (prompt_copied, receipt_saved), `source` (copy_paste, api), counts and optional tokens/cost, `created_by`, `created_at` |
 | `site_assignments` | `user_id`, `site_id` (which sites a site_staff user may use) |
+| `supply_requests` | `request_id`, `site_id`, `requested_by`, `needed_by`, `note`, `status_id` (-> `supply_request_status_lkp`: open, ordered, cancelled), `created_at`; RLS: admin and purchaser all, site_staff read assigned sites |
+| `supply_request_lines` | `request_line_id`, `request_id` (cascade delete), `sku_id`, `quantity`; unique (`request_id`, `sku_id`) |
+| `pending_tasks` (added P6) | `supply_request_id`, `claimed_by`, `claimed_at` (nullable) |
 
 **Views** (saved queries): `v_order_line_status`, `v_sku_baseline`, `v_lead_time_alerts`, `v_stock_on_hand`, `v_order_metrics`. The app reads only **`v_lead_time_alerts`**. Stock on hand is computed in `site.html` (decision D11).
 
@@ -246,6 +249,7 @@ If only the website broke: revert the bad commit (`git revert <commit>`, or the 
 | D72 | P7, Dec 21 2026 | SKUs are edited inline with a pencil (code, description, unit, group), not by a separate Move SKUs card. Save is refused if the code belongs to another SKU | Dean: the move card looked wrong; editing a SKU the same way as a group is simpler on a phone |
 | D73 | P7, Dec 21 2026 | Dashboard product group filter. A Group dropdown sits beside the SKU dropdown; picking a group narrows the SKU list to its SKUs and, on Apply, every browser-computed figure (tiles, spend and units by month, top 5, weekly usage, lead-time alerts table, stock card) uses only that group's SKUs. Orders count when one of their lines is in the group. The group comes from `skus.product_group_id` already loaded in `S.skus`, so no database change. Slack sends still post every alert, unfiltered. |
 | D74 | P7, Dec 21 2026 | Lead-time alerts view runs with the caller's rights (migration 027, `security_invoker`). Admin and purchaser unchanged; site staff see only their assigned sites' orders and no supplier-based alert rows. Advisor finding F29. |
+| D75 | P6, Dec 25 2026 | Supply requests (migration 028, `request.html`). Staff ask for supplies a site needs; items are picked from the SKU list (code and description shown). The database function `create_supply_request` checks the person may use that site, then saves the request, its lines and one open pending task. A purchaser or admin claims the task (`claimed_by`, `claimed_at`; refused if already claimed), then Log order, where the items are listed and prices start empty. Site staff see only their assigned sites' requests. Open gap: a site or SKU with requests cannot be deleted until the requests are removed (the database blocks it). Security notes in `supabase/SECURITY_REVIEW.md` (Dec 25 2026). |
 
 ## 9. Testing
 

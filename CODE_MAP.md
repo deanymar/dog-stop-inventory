@@ -13,6 +13,7 @@ Phases and dates are approximate: P1 ~Nov 16-17 2026, P2 ~Nov 17, P3 ~Nov 17-19,
 | `scan.html` | `scan.html` | `scanPage()`, `review()` |
 | `history.html` | `history.html` | `historyPage()` |
 | `tasks.html` | `tasks.html` | `tasksPage()` |
+| `request.html` | `request.html` | `requestPage()` (Request supplies, P6) |
 | `sites.html` | `sites.html` | `sitesPage()` |
 | `setup.html` | `setup.html` | `setupPage()` |
 | `site.html?s=<site_code>` (QR code target) | `site.html` | `sitePage(code)` |
@@ -79,7 +80,8 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `log.html` | lists from app.js | `orders`, `order_lines`; inline add to `suppliers`, `skus`; `pending_tasks` (mark done) |
 | `scan.html` | lists from app.js; `item_aliases` (learned matches) | `suppliers`, `skus`, `orders`, `order_lines`, `inventory_records`, `receipts`, `item_aliases`, `ai_usage_log` (counts) |
 | `history.html` | `orders` (+ `order_lines`), `inventory_records`; export builds a file in the browser | `order_lines` (edit); deletes order, its lines and deliveries |
-| `tasks.html` | `pending_tasks` | `pending_tasks` (add, delete) |
+| `tasks.html` | `pending_tasks`, `supply_requests`, `supply_request_lines` (shown on supply request tasks) | `pending_tasks` (add, delete, Claim on a supply request) |
+| `request.html` | `sites`, `skus` (lists) | none directly; RPC `create_supply_request` writes `supply_requests`, `supply_request_lines` and `pending_tasks` (P6) |
 | `claude-api.html` | `app_settings`, `receipts` (count), `receipt_reads` (cost sum) | `app_settings` (admin only, RLS) |
 | `sites.html` | `sites` | `sites` (add, delete) |
 | `setup.html` | lists | `suppliers`, `skus` (add, edit inline including group, delete), `product_group` (add, rename) |
@@ -212,6 +214,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `scan.html` | 38 | `setTaskDate()` | function (D70) |
 | `history.html` | 29 | `historyPage()` | function |
 | `tasks.html` | 29 | `tasksPage()` | function |
+| `request.html` | 31 | `requestPage()` | function (P6, Dec 25 2026) |
 | `sites.html` | 31 | `sitesPage()` | function |
 | `setup.html` | 30 | `setupPage()` | function |
 | `site.html` | 30 | `sitePage()` | function |

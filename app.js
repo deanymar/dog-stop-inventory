@@ -426,7 +426,7 @@ function login(){
  * Menu order. Each entry is [file name without .html, label]. To add a page: create <name>.html,
  * add it here, and (if staff may use it) to the allowed list in start().
  */
-const NAV=[["index","Dashboard"],["log","Log order"],["scan","Scan receipt"],["history","Order history"],["tasks","Pending tasks"],["sites","Sites"],["setup","Setup"]];
+const NAV=[["index","Dashboard"],["log","Log order"],["request","Request supplies"],["scan","Scan receipt"],["history","Order history"],["tasks","Pending tasks"],["sites","Sites"],["setup","Setup"]];
 /*
  * start(page, fn) runs on every page: session check -> profile -> role gate -> menu -> data -> fn().
  * site_staff users are sent to sites.html if they open any other page (the database enforces the real limits).
@@ -446,10 +446,10 @@ async function start(page,fn){
   const full=p?((p.first_name||"")+" "+(p.last_name||"")).trim():"";
   S.me={id:session.user.id,name:full||(p&&p.display_name?p.display_name.trim():""),username:(p&&p.username)||"",p:p||{}};
   const staff=role==="site_staff";
-  if(staff&&!["sites","site","account"].includes(page))return location.replace("sites.html");
+  if(staff&&!["sites","site","account","request"].includes(page))return location.replace("sites.html");
   if(page==="people"&&role!=="admin")return location.replace("index.html");
   if(page==="claude-api"&&role!=="admin")return location.replace("index.html");   /* Claude API page is admin only (the database enforces it too) */   /* People is admin only (the database enforces it too) */
-  $("#nav").innerHTML=(staff?[["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"],["claude-api","Claude API"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")?"on":""}">${x[1]}</a>`).join("");
+  $("#nav").innerHTML=(staff?[["request","Request supplies"],["sites","Sites"]]:NAV.concat(role==="admin"?[["people","People"],["claude-api","Claude API"]]:[])).map(x=>`<a href="${x[0]}.html" class="${page===x[0]||(page==="site"&&x[0]==="sites")?"on":""}">${x[1]}</a>`).join("");
   $("#badge").style.display=staff?"none":"";
   $("#pmenu").innerHTML=`<div class="pn">${H(S.me.name||S.me.id)}</div><a href="account.html">Account</a><a href="#" id="out">Sign out</a>`;
   $("#pwrap").style.display="block";

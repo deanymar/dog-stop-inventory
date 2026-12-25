@@ -18,12 +18,12 @@ const MOCK=`(function(){var D=__DATA__;window.__DATA=D;var calls=window.__CALLS=
 var idc={product_group:'product_group_id',suppliers:'supplier_id',skus:'sku_id',orders:'order_id',order_lines:'order_line_id',inventory_records:'inventory_id',usage_events:'usage_id',pending_tasks:'task_id',sites:'site_id'};
 function builder(t){var st={op:'select',f:[],head:false,single:false,payload:null,sel:null};
 var b={select:function(c,o){st.sel=c===undefined?'':c;if(o&&o.head)st.head=true;return b},insert:function(p){st.op='insert';st.payload=p;return b},upsert:function(p){st.op='upsert';st.payload=p;return b},update:function(p){st.op='update';st.payload=p;return b},delete:function(){st.op='delete';return b},
-eq:function(c,v){st.f.push(['eq',c,v]);return b},in:function(c,v){st.f.push(['in',c,v]);return b},gte:function(){return b},lte:function(){return b},order:function(){return b},limit:function(){return b},
+eq:function(c,v){st.f.push(['eq',c,v]);return b},in:function(c,v){st.f.push(['in',c,v]);return b},is:function(c,v){st.f.push(['is',c,v]);return b},gte:function(){return b},lte:function(){return b},order:function(){return b},limit:function(){return b},
 single:function(){st.single=true;return b},maybeSingle:function(){st.single=true;return b},
 then:function(res,rej){return Promise.resolve(run()).then(res,rej)}};
 function run(){calls.push({t:t,op:st.op,p:st.payload,f:st.f,head:st.head});
 var er=D.__errors&&D.__errors[t+'.'+st.op];if(er)return{data:null,error:er,count:null};
-var rows=(D[t]||[]).filter(function(r){return st.f.every(function(x){return x[0]==='eq'?String(r[x[1]])===String(x[2]):x[2].map(String).indexOf(String(r[x[1]]))>=0})});
+var rows=(D[t]||[]).filter(function(r){return st.f.every(function(x){return x[0]==='eq'?String(r[x[1]])===String(x[2]):x[0]==='is'?((r[x[1]]==null)===(x[2]===null)):x[2].map(String).indexOf(String(r[x[1]]))>=0})});
 if(st.op==='select'){if(st.head)return{data:null,error:null,count:rows.length};return{data:st.single?(rows[0]||null):rows,error:null}}
 if(st.op==='insert'||st.op==='upsert'){var arr=Array.isArray(st.payload)?st.payload:[st.payload];var out=arr.map(function(p,i){var o=Object.assign({},p);o[idc[t]]=900+i;return o});
 if(st.sel!==null)return{data:st.single?out[0]:out,error:null};return{data:null,error:null}}
@@ -60,7 +60,7 @@ const PAGES=['index','log','scan','claude-api','history','tasks','sites','setup'
 for(const p of PAGES){await T('boot '+p,async()=>{const w=await page(p+'.html',{},p==='site'?'?s=test-room':'');
  ok(p+'.html draws content without errors',w.q('#app').textContent.length>20&&w.__errors.length===0,w.__errors.join('|'));
  const h=w.q('header');ok(p+': profile button is on the RIGHT (last item in the bar)',h.lastElementChild.id==='pwrap'&&w.q('#pwrap').style.display==='block');
- ok(p+': menu has 8 links (9 for admins) incl Scan receipt',[8,9].indexOf(w.qa('#nav a').length)>=0&&/Scan receipt/.test(w.q('#nav').textContent))})}
+ ok(p+': menu has 9 links (10 for admins) incl Scan receipt and Request supplies',[9,10].indexOf(w.qa('#nav a').length)>=0&&/Request supplies/.test(w.q('#nav').textContent)&&/Scan receipt/.test(w.q('#nav').textContent))})}
 await T('profile menu',async()=>{const w=await page('index.html');w.q('#pfb').click();const m=w.q('#pmenu');
  ok('profile menu opens with name, Account, Sign out',m.classList.contains('open')&&/Dean/.test(m.textContent)&&/Account/.test(m.textContent)&&/Sign out/.test(m.textContent));
  w.document.body.click();ok('menu closes on outside click',!m.classList.contains('open'));w.q('#pfb').click();w.key(w.document,'Escape');ok('menu closes on Escape',!m.classList.contains('open'));
@@ -82,7 +82,7 @@ await T('accounts',async()=>{
  const w2=await page('index.html',{__nosession:true});w2.set(w2.q('#em'),'Dean@Example.com');w2.set(w2.q('#pw'),'x');w2.q('#in').click();await sleep(40);ok('an email typed with @ is used as typed (lower-cased)',w2.calls().some(x=>x.op==='signIn'&&x.p.email==='dean@example.com'));
  ok('sign-in box says Username',/Username/.test(w2.q('#app').textContent));
  const w3=await page('index.html',{profiles:[{user_id:'u1',role:'admin',is_active:false}]});ok('a turned-off account is refused with a message',/turned off/.test(w3.msgText())&&!!w3.q('#in'));
- const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===9);
+ const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===10);
  const w5=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]});ok('purchaser menu has no People',!/People/.test(w5.q('#nav').textContent));
  ok('profile menu shows first and last name',/Dean Marko/.test(w4.q('#pmenu').textContent));
  const a=await page('account.html');ok('account page shows username, position, access and last sign-in',/dean/.test(a.q('#app').textContent)&&/Owner/.test(a.q('#app').textContent)&&/Admin/.test(a.q('#app').textContent)&&/Last sign-in/.test(a.q('#app').textContent));
@@ -728,6 +728,47 @@ ok('with no group picked, the total is all SKUs ($900.00)',/\$900\.00/.test(w.q(
  ok('the orders tile counts only orders with a line in the group',/Orders placed1Arrived0/.test(w.q('#d').textContent));
  w.set(w.q('#fg'),'');w.q('#go').click();await sleep(80);
  ok('All groups brings back the full total ($900.00)',/\$900\.00/.test(w.q('#d').textContent));
+});
+await T('supply requests',async()=>{
+ // Request page: items show code and description, Send stays off until there is an item, and the database function is called.
+ const rp=await page('request.html',{__rpcdata:{create_supply_request:7}});await sleep(60);
+ ok('request page lists items with code and description',/TEST-1 Test item/.test(rp.q('#rk').textContent));
+ ok('Send request is off until an item is added',rp.q('#rsend').disabled===true);
+ rp.set(rp.q('#rk'),'');rp.q('#ra').click();ok('adding with no item chosen is refused',/Choose an item/.test(rp.msgText()));
+ rp.set(rp.q('#rk'),'1');rp.set(rp.q('#rq'),'0');rp.q('#ra').click();ok('a zero quantity is refused',/more than 0/.test(rp.msgText()));
+ rp.set(rp.q('#rq'),'4');rp.q('#ra').click();await sleep(20);
+ ok('an added item shows in the list and Send turns on',/TEST-1 Test item/.test(rp.q('#rl').textContent)&&rp.q('#rsend').disabled===false);
+ rp.set(rp.q('#rk'),'1');rp.set(rp.q('#rq'),'2');rp.q('#ra').click();ok('the same item twice is refused',/already on the request/.test(rp.msgText()));
+ rp.set(rp.q('#rk'),'2');rp.set(rp.q('#rq'),'3');rp.q('#ra').click();await sleep(20);
+ rp.set(rp.q('#rd'),'2027-01-05');rp.set(rp.q('#rn'),'Need before the weekend');
+ rp.q('#rsend').click();await sleep(60);
+ const rc=rp.calls().find(x=>x.t==='rpc'&&x.op==='create_supply_request');
+ ok('Send calls create_supply_request with site, date, note and both lines',!!rc&&rc.op==='create_supply_request'&&rc.p.p_site_id===1&&rc.p.p_needed_by==='2027-01-05'&&rc.p.p_note==='Need before the weekend'&&rc.p.p_lines.length===2&&rc.p.p_lines[0].sku_id===1&&rc.p.p_lines[0].quantity===4,JSON.stringify(rc));
+ ok('a sent request shows a green message and clears the items',/Request sent/.test(rp.msgText())&&rp.q('#msg').className==='ok'&&/No items added yet/.test(rp.q('#rl').textContent));
+ // A refusal from the database shows a red message and leaves the form usable.
+ const rf=await page('request.html',{__rpcerr:{message:'You can only request supplies for your own sites'}});await sleep(40);
+ rf.set(rf.q('#rk'),'1');rf.set(rf.q('#rq'),'1');rf.q('#ra').click();rf.q('#rsend').click();await sleep(60);
+ ok('a database refusal shows a red message and Send is usable again',rf.q('#msg').className==='bad'&&rf.q('#rsend').disabled===false,rf.msgText());
+ // Site staff may open the page and see it in their menu.
+ const st=await page('request.html',{profiles:[{user_id:'u1',role:'site_staff',first_name:'M',last_name:'L',is_active:true}]});await sleep(60);
+ ok('site staff can open Request supplies',!!st.q('#rsend'));
+ ok('site staff menu lists Request supplies first',/Request supplies/.test(st.q('#nav').textContent));
+ // Pending tasks: a supply request shows its site, items and note, and can be claimed once.
+ const reqTask={task_id:5,task_type:'supply_request',reference:'Supply request #7',status:'open',supply_request_id:7,claimed_by:null,supply_requests:{request_id:7,site_id:1,needed_by:'2027-01-05',note:'Need before the weekend',supply_request_lines:[{sku_id:1,quantity:4},{sku_id:2,quantity:3}]}};
+ const tk=await page('tasks.html',{pending_tasks:[reqTask]});await sleep(60);
+ ok('a supply request task shows its site, items and note',/Test Room/.test(tk.q('#app').textContent)&&/4 x TEST-1 Test item/.test(tk.q('#app').textContent)&&/Need before the weekend/.test(tk.q('#app').textContent));
+ ok('an unclaimed supply request has a Claim button and says Not claimed',!!tk.q('[data-claim="5"]')&&/Not claimed/.test(tk.q('#app').textContent));
+ tk.q('[data-claim="5"]').click();await sleep(60);
+ const cl=tk.calls().find(x=>x.t==='pending_tasks'&&x.op==='update');
+ ok('Claim records the user and time on that task only',!!cl&&cl.p.claimed_by==='u1'&&!!cl.p.claimed_at&&cl.f.some(x=>x[0]==='eq'&&x[1]==='task_id'&&String(x[2])==='5')&&cl.f.some(x=>x[0]==='is'&&x[1]==='claimed_by'&&x[2]===null),JSON.stringify(cl));
+ const tk2=await page('tasks.html',{pending_tasks:[Object.assign({},reqTask,{claimed_by:'u1'})]});await sleep(60);
+ ok('a request you claimed says Claimed by you and has no Claim button',/Claimed by you/.test(tk2.q('#app').textContent)&&!tk2.q('[data-claim]'));
+ tk2.q('[data-id="5"]').click();
+ const lt=JSON.parse(tk2.sessionStorage.getItem('task')||'null');
+ ok('Log order on a supply request passes its items to log.html',!!lt&&Array.isArray(lt.lines)&&lt.lines[0].sku_id===1&&lt.lines[0].quantity===4&&lt.lines.length===2);
+ const tz=await page('tasks.html',{__zero:true,pending_tasks:[reqTask]});await sleep(60);
+ tz.q('[data-claim="5"]').click();await sleep(60);
+ ok('a claim that finds the request already taken says so',/already claimed/.test(tz.msgText()),tz.msgText());
 });
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
