@@ -72,6 +72,7 @@ body.ds button:disabled{background:#EEEBE7;border-color:#EEEBE7;color:#625C56;op
 /* Tables and the inline "Remove" style buttons on the lines: plain rows with a hairline divider. */
 body.ds table th,body.ds table td{padding:12px 16px;border-bottom:1px solid var(--line)}
 body.ds table th{font-size:14px;color:var(--mute);font-weight:600}
+body.ds button.lnk{background:none;border:none;padding:0 4px;text-decoration:underline;color:var(--red-dark);font-size:inherit}
 /* Green and red message bar (msg in app.js) keeps its colours; only the font and radius follow the system. */
 body.ds #msg{border-radius:9px;font-size:16px}
 /* Orders tabs ("Type it in" / "From a receipt") as a box with two tabs, not a toggle. [DESIGN v2, Dec 25 2026, D91]
@@ -148,7 +149,7 @@ async function scanTour(){
     {el:"#wait",title:"Waiting for details",text:"Saved receipts wait here until their order is entered."},
     {el:"[data-r]",title:"Open a receipt",text:"Enter details shows the receipt with the order form under it. Press it again to close."},
     {el:"[data-d]",title:"Delete a receipt",text:"Removes a waiting receipt and its file. This cannot be undone.",roles:["admin"]},
-    {el:"#rdai",title:"Read with AI",text:ex+"Fills in the form from the receipt. Nothing is saved by this. Check every field yourself."},
+    {el:"#rdai",title:"Read with AI",text:ex+"Fills in the form from the receipt. Nothing is saved by this. Check every field yourself. If AI reading is off, this box says so and an admin can turn it on here."},
     {el:"#sup",title:"Supplier",text:"Who you bought from. It is only picked for you on an exact name match, so check it. A new one? Choose “+ New supplier”."},
     {el:"#snl",title:"New supplier name",text:"Appears when you choose “+ New supplier”. Type the name here.",before:peek("#snl","flex")},
     {el:"#on2",title:"Order number",text:"Copy it from the receipt. If you leave it empty, the app makes one up."},
@@ -371,7 +372,22 @@ async function review(rid){
     $("#suph").style.display="none";
     sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};
   sw();
-  $("#rv").scrollIntoView({behavior:"smooth"});
+  /* AI SWITCH [Dec 27 2026, D96]: say up front when AI reading is off. An admin gets a link that turns it on without leaving the
+     receipt; a purchaser is told to ask. The database already lets only admins change app_settings. If the setting cannot be
+     read, the button stays as it was and the reader itself refuses when off. */
+  (async()=>{
+    const st=await sb.from("app_settings").select("app_settings_id,ai_enabled").limit(1),a=st.data&&st.data[0];
+    if(st.error||!a||a.ai_enabled!==false||!$("#rdai"))return;
+    const usual=$("#rdm").textContent;
+    $("#rdai").disabled=true;
+    $("#rdm").innerHTML="AI reading is off. "+(role==="admin"?'<button type="button" class="lnk" id="aion">Turn on AI reading</button>':"Ask an admin to turn it on, or enter the order by hand.");
+    if(role==="admin")$("#aion").onclick=async()=>{
+      if(!await ask("Turn on AI reading?","Receipts can now be read with Read with AI. Each read costs money.",{safe:true,ok:"Turn on"}))return;
+      if(await D(sb.from("app_settings").update({ai_enabled:true}).eq("app_settings_id",a.app_settings_id),{},"AI reading could not be turned on.")){
+        $("#rdai").disabled=false;$("#rdm").textContent=usual;msg("AI reading is on.")}
+    };
+  })();
+  if(!touring)$("#rv").scrollIntoView({behavior:"smooth"});
 
   /* SAVE: create supplier and new SKUs -> merge lines with the same SKU -> split order costs to the cent (leftover cent to the largest line)
      -> insert order (linked to the receipt) -> insert lines (delete the order if that fails) -> insert deliveries when received

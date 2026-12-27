@@ -812,5 +812,19 @@ await T('receipt page tour',async()=>{
  ok('the example form is removed after the tour',w.q('#rv').innerHTML==='');
  ok('the receipt tour writes nothing',!w.calls().some(c=>['insert','update','delete','upsert','upload'].includes(c.op)));
 });
+await T('AI off on the receipt page',async()=>{
+ const d={receipts:[{receipt_id:5,status:'pending',input_type:'jpg',storage_path_original:'a.jpg',created_at:'2026-12-01T10:00:00Z'}],app_settings:[{app_settings_id:1,ai_enabled:false}]};
+ const open=async x=>{const w=await page('scan.html',x);await sleep(40);w.q('[data-r="5"]').click();await sleep(120);return w};
+ const w=await open(d);
+ ok('AI off: the admin sees it at once, with a turn-on link, and Read with AI is disabled',/AI reading is off/.test(w.q('#rdm').textContent)&&!!w.q('#aion')&&w.q('#rdai').disabled);
+ w.q('#aion').click();await sleep(30);w.q('#mn').click();await sleep(30);
+ ok('cancelling leaves AI off',!w.calls().some(c=>c.t==='app_settings'&&c.op==='update'));
+ w.q('#aion').click();await sleep(30);w.q('#my').click();await sleep(60);
+ ok('confirming turns AI on and enables Read with AI',w.calls().some(c=>c.t==='app_settings'&&c.op==='update'&&c.p.ai_enabled===true)&&!w.q('#rdai').disabled&&!w.q('#aion'));
+ const p=await open({...d,profiles:[{user_id:'u1',role:'purchaser'}]});
+ ok('AI off: a purchaser is told to ask an admin and gets no link',/Ask an admin/.test(p.q('#rdm').textContent)&&!p.q('#aion'));
+ const on=await open({...d,app_settings:[{app_settings_id:1,ai_enabled:true}]});
+ ok('AI on: nothing changes',!on.q('#rdai').disabled&&!on.q('#aion'));
+});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

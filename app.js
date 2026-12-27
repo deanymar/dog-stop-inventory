@@ -415,7 +415,7 @@ function tour(steps,done){
     const L=Math.max(4,Math.min(...r.map(x=>x.left))-6),R=Math.min(vw-4,Math.max(...r.map(x=>x.right))+6),T=Math.min(...r.map(x=>x.top))-6,B=Math.max(...r.map(x=>x.bottom))+6;
     Object.assign(hole.style,{left:L+"px",top:T+"px",width:Math.max(0,R-L)+"px",height:Math.max(0,B-T)+"px"});
     const bw=box.offsetWidth,bh=box.offsetHeight,below=B+14+bh<=vh||T-14-bh<0;
-    const x=Math.max(12,Math.min((L+R)/2-bw/2,vw-bw-12)),y=below?Math.min(B+14,vh-bh-8):T-14-bh;
+    const x=Math.max(12,Math.min((L+R)/2-bw/2,vw-bw-12)),y=Math.max(8,Math.min(below?B+14:T-14-bh,vh-bh-8));   /* never off screen, so Next can always be pressed */
     Object.assign(box.style,{left:x+"px",top:y+"px"});
     box.classList.toggle("up",!below);
     arrow.style.left=Math.max(14,Math.min((L+R)/2-x-8,bw-30))+"px";
