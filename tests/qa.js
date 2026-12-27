@@ -804,5 +804,13 @@ await T('log order tour',async()=>{
  const p=await page('log.html',{profiles:[{user_id:'u1',role:'purchaser'}]});p.q('#htu').click();
  ok('purchasers do not get the new product step',p.q('.tour-n').textContent==='Step 1 of 14');
 });
+await T('receipt page tour',async()=>{
+ const w=await page('scan.html');await sleep(40);w.q('#htu').click();await sleep(80);
+ const next=()=>w.q('.tour-next').click(),seen=[];
+ while(w.q('.tour')&&seen.length<30){seen.push(w.q('.tour-box h3').textContent);next()}
+ ok('receipt tour covers the upload box and the order form even with nothing waiting',seen.includes('Add a receipt')&&seen.includes('Supplier')&&seen[seen.length-1]==='Save order',seen.join('|'));
+ ok('the example form is removed after the tour',w.q('#rv').innerHTML==='');
+ ok('the receipt tour writes nothing',!w.calls().some(c=>['insert','update','delete','upsert','upload'].includes(c.op)));
+});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

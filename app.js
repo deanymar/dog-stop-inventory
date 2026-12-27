@@ -390,13 +390,14 @@ async function bizTz(){
 /* ---------- Guided tour ("How to use") ---------- */
 /*
  * tour(steps) [Dec 27 2026]: walks the user through real things on the page, one box at a time, with an arrow to each.
- * WHY here: any page can use it by passing its own steps; Order history and Log order do.
+ * WHY here: any page can use it by passing its own steps; Order history, Log order and Scan receipt do.
+ * done (optional) runs when the tour ends.
  * A step = {el:"css selector" (may list several, they get one outline), title, text, before:function (optional, e.g. open a row),
  * roles:["admin"] (optional)}. A step whose element is not on screen is skipped (empty list, all orders closed).
  * The clear layer under the box blocks clicks, so the tour can never change data. Close or Escape ends it.
  * SOURCE: MDN getBoundingClientRect and scrollIntoView. Styles: .tour-* in style.css.
  */
-function tour(steps){
+function tour(steps,done){
   if($(".tour"))return;
   const list=steps.filter(s=>!s.roles||s.roles.includes(role));
   const from=document.activeElement;
@@ -419,7 +420,7 @@ function tour(steps){
     box.classList.toggle("up",!below);
     arrow.style.left=Math.max(14,Math.min((L+R)/2-x-8,bw-30))+"px";
   };
-  const end=()=>{d.remove();restore();removeEventListener("resize",place);removeEventListener("scroll",place,true);document.removeEventListener("keydown",key,true);if(from&&from.focus)from.focus()};
+  const end=()=>{d.remove();restore();if(done)done();removeEventListener("resize",place);removeEventListener("scroll",place,true);document.removeEventListener("keydown",key,true);if(from&&from.focus)from.focus()};
   const show=()=>{
     const s=shown[i];restore();if(s.before)undo=s.before()||null;els=found(s);
     q(".tour-n").textContent="Step "+(i+1)+" of "+shown.length;
