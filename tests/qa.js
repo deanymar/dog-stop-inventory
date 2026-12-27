@@ -774,5 +774,22 @@ await T('supply requests',async()=>{
  tz.q('[data-claim="5"]').click();await sleep(60);
  ok('a claim that finds the request already taken says so',/already claimed/.test(tz.msgText()),tz.msgText());
 });
+await T('order history tour',async()=>{
+ const w=await page('history.html');w.q('#htu').click();
+ const title=()=>w.q('.tour-box h3').textContent,next=()=>w.q('.tour-next').click();
+ ok('How to use opens a 5 step tour starting at Search',!!w.q('.tour')&&title()==='Search'&&w.q('.tour-n').textContent==='Step 1 of 5'&&w.q('.tour-p').disabled,w.q('#app').textContent.slice(0,80));
+ ok('the order stays closed until the pencil step',w.q('#d1').style.display==='none');
+ next();next();next();
+ ok('the pencil step opens the first order so the pencil is visible',title()==='Edit a line'&&w.q('#d1').style.display==='table-row');
+ next();ok('admins get the close step last, with a Done button',title()==='Close an order'&&w.q('.tour-next').textContent==='Done');
+ ok('leaving the pencil step closes the order again',w.q('#d1').style.display==='none');
+ next();ok('Done removes the tour',!w.q('.tour')&&w.q('#d1').style.display==='none');
+ w.q('#htu').click();w.key(w.document,'Escape');ok('Escape closes the tour',!w.q('.tour'));
+ ok('the tour writes nothing',!w.calls().some(c=>['insert','update','delete','upsert'].includes(c.op)));
+ const e=await page('history.html',{orders:[],inventory_records:[]});e.q('#htu').click();
+ ok('with no orders the tour keeps only the search and filter steps',!!e.q('.tour')&&e.q('.tour-n').textContent==='Step 1 of 2');
+ const s=await page('history.html',{profiles:[{user_id:'u1',role:'none'}]});s.q('#htu').click();
+ ok('other roles do not get the close step',!!s.q('.tour')&&s.q('.tour-n').textContent==='Step 1 of 4');
+});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red
