@@ -387,6 +387,59 @@ async function loadData(){
 async function bizTz(){
   try{const r=await sb.rpc("get_business_timezone");return r.error||typeof r.data!=="string"||!r.data?null:r.data}catch(e){return null}
 }
+/* ---------- Guided tour ("How to use") ---------- */
+/*
+ * tour(steps) [Dec 27 2026]: walks the user through real things on the page, one box at a time, with an arrow to each.
+ * WHY here: any page can use it by passing its own steps; only Order history does so far.
+ * A step = {el:"css selector" (may list several, they get one outline), title, text, before:function (optional, e.g. open a row),
+ * roles:["admin"] (optional)}. A step whose element is not on screen is skipped (empty list, all orders closed).
+ * The clear layer under the box blocks clicks, so the tour can never change data. Close or Escape ends it.
+ * SOURCE: MDN getBoundingClientRect and scrollIntoView. Each page styles .tour-* itself.
+ */
+function tour(steps){
+  if($(".tour"))return;
+  const list=steps.filter(s=>!s.roles||s.roles.includes(role));
+  const from=document.activeElement;
+  /* A comma list outlines everything it matches; a single selector outlines only the first match. */
+  const found=s=>s.el.includes(",")?[...document.querySelectorAll(s.el)]:[$(s.el)].filter(Boolean);
+  let undo=null;   /* puts back what the current step's before() changed */
+  const restore=()=>{if(undo)undo();undo=null};
+  const d=document.createElement("div");d.className="tour noprint";
+  d.innerHTML='<div class="tour-hole"></div><div class="tour-box" role="dialog" aria-modal="true" aria-labelledby="tour-h"><i class="tour-arrow"></i><p class="tour-n"></p><h3 id="tour-h"></h3><p class="tour-t" aria-live="polite"></p><div class="tour-b"><button class="tour-x">Close</button><span></span><button class="tour-p">Back</button><button class="tour-next pri">Next</button></div></div>';
+  const q=c=>d.querySelector(c),hole=q(".tour-hole"),box=q(".tour-box"),arrow=q(".tour-arrow");
+  let i=0,els=[],shown=[];
+  const place=()=>{
+    if(!els.length)return;
+    const r=els.map(e=>e.getBoundingClientRect()),vw=document.documentElement.clientWidth,vh=window.innerHeight;
+    const L=Math.max(4,Math.min(...r.map(x=>x.left))-6),R=Math.min(vw-4,Math.max(...r.map(x=>x.right))+6),T=Math.min(...r.map(x=>x.top))-6,B=Math.max(...r.map(x=>x.bottom))+6;
+    Object.assign(hole.style,{left:L+"px",top:T+"px",width:Math.max(0,R-L)+"px",height:Math.max(0,B-T)+"px"});
+    const bw=box.offsetWidth,bh=box.offsetHeight,below=B+14+bh<=vh||T-14-bh<0;
+    const x=Math.max(12,Math.min((L+R)/2-bw/2,vw-bw-12)),y=below?Math.min(B+14,vh-bh-8):T-14-bh;
+    Object.assign(box.style,{left:x+"px",top:y+"px"});
+    box.classList.toggle("up",!below);
+    arrow.style.left=Math.max(14,Math.min((L+R)/2-x-8,bw-30))+"px";
+  };
+  const end=()=>{d.remove();restore();removeEventListener("resize",place);removeEventListener("scroll",place,true);document.removeEventListener("keydown",key,true);if(from&&from.focus)from.focus()};
+  const show=()=>{
+    const s=shown[i];restore();if(s.before)undo=s.before()||null;els=found(s);
+    q(".tour-n").textContent="Step "+(i+1)+" of "+shown.length;
+    q("h3").textContent=s.title;q(".tour-t").textContent=s.text;
+    q(".tour-p").disabled=i===0;q(".tour-next").textContent=i===shown.length-1?"Done":"Next";
+    els[0].scrollIntoView({block:"center",inline:"center"});place();q(".tour-next").focus();
+  };
+  const key=e=>{
+    if(e.key==="Escape"){e.stopPropagation();end()}
+    /* Tab stays inside the box. */
+    if(e.key==="Tab"){const b=[...box.querySelectorAll("button:not(:disabled)")],n=b.indexOf(document.activeElement);e.preventDefault();b[(n+(e.shiftKey?-1:1)+b.length)%b.length].focus()}
+  };
+  shown=list.filter(s=>found(s).length);
+  if(!shown.length)return msg("There is nothing on this page to show yet.",1);
+  document.body.appendChild(d);
+  d.onclick=e=>e.stopPropagation();
+  q(".tour-x").onclick=end;q(".tour-p").onclick=()=>{i--;show()};q(".tour-next").onclick=()=>{if(i===shown.length-1)return end();i++;show()};
+  addEventListener("resize",place);addEventListener("scroll",place,true);document.addEventListener("keydown",key,true);
+  show();
+}
 /*
  * PAGE = the current page function, so refresh() can redraw it after a save or delete.
  */

@@ -47,6 +47,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Turned-off accounts, role gate, admin-only People | `app.js`: `start()` |
 | Last sign-in stamp | database function `record_login()` called from `login()` |
 | Receipt matching memory and correction log | `scan.html`: `pick()`, `review()` and the "LEARNING WRITES" block in the Save handler |
+| "How to use" guided tour (Order history) | `app.js` `tour()` (overlay, outline, arrow, keys); `history.html` `#htu` handler (step texts) and `.tour-*` CSS; D93 |
 | Export to Excel | `history.html`: `exportRows()`, `toCSV()`, `saveBlob()`, the `#hx` handler |
 | Stock running low card | `index.html`: `stockCard()` (reads view `v_stock_levels`) |
 | Send to Slack buttons | `index.html`: `slack()`; Edge Function `send-alerts` |
@@ -199,6 +200,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | `app.js` | 332 | `login()` | function |
 | `app.js` | 347 | `NAV` | value/arrow function |
 | `app.js` | 353 | `start()` | function |
+| `app.js` | 399 | `tour()` | function (D93) |
 | `index.html` | 28 | `dash()` | function |
 | `index.html` | 38 | `line()` | function |
 | `index.html` | 49 | `draw()` | function |
