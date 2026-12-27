@@ -47,7 +47,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 | Turned-off accounts, role gate, admin-only People | `app.js`: `start()` |
 | Last sign-in stamp | database function `record_login()` called from `login()` |
 | Receipt matching memory and correction log | `scan.html`: `pick()`, `review()` and the "LEARNING WRITES" block in the Save handler |
-| "How to use" guided tour (Order history) | `app.js` `tour()` (overlay, outline, arrow, keys); `history.html` `#htu` handler (step texts) and `.tour-*` CSS; D93 |
+| "How to use" guided tour (Order history, Log order) | `app.js` `tour()` (overlay, outline, arrow, keys); step texts in the `#htu` handler of `history.html` and `log.html`; `.tour-*` in `style.css`; D93, D94 |
 | Export to Excel | `history.html`: `exportRows()`, `toCSV()`, `saveBlob()`, the `#hx` handler |
 | Stock running low card | `index.html`: `stockCard()` (reads view `v_stock_levels`) |
 | Send to Slack buttons | `index.html`: `slack()`; Edge Function `send-alerts` |

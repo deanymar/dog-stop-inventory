@@ -108,3 +108,14 @@ textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);b
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
 .tabs a{min-height:44px;display:inline-flex;align-items:center;padding:6px 14px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none}
 .tabs a.on{background:var(--card);border-color:var(--a);color:var(--a);font-weight:600}
+
+/* "How to use" tour (tour() in app.js), for body.ds pages (shared since D94): the hole's shadow dims everything else; the arrow is a rotated corner of the box. */
+body.ds .tour{position:fixed;inset:0;z-index:60}
+body.ds .tour-hole{position:fixed;border:3px solid var(--gold);border-radius:9px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55);pointer-events:none}
+body.ds .tour-box{position:fixed;width:min(320px,calc(100vw - 24px));background:var(--card);color:var(--ink);border-radius:12px;padding:16px;border:2px solid var(--gold)}
+body.ds .tour-arrow{position:absolute;top:-10px;width:16px;height:16px;background:var(--card);border-left:2px solid var(--gold);border-top:2px solid var(--gold);transform:rotate(45deg)}
+body.ds .tour-box.up .tour-arrow{top:auto;bottom:-10px;transform:rotate(225deg)}
+body.ds .tour-box h3{margin:0 0 6px;font-size:1.1rem}
+body.ds .tour-box p.tour-n{font-size:14px;color:var(--mute);margin:0 0 4px}
+body.ds .tour-b{display:flex;gap:8px}.tour-b span{flex:1}
+body.ds .tour-b button{padding:12px 14px}
