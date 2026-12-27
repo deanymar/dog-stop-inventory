@@ -72,6 +72,7 @@ body.ds button:disabled{background:#EEEBE7;border-color:#EEEBE7;color:#625C56;op
 /* Tables and the inline "Remove" style buttons on the lines: plain rows with a hairline divider. */
 body.ds table th,body.ds table td{padding:12px 16px;border-bottom:1px solid var(--line)}
 body.ds table th{font-size:14px;color:var(--mute);font-weight:600}
+body.ds button.lnk{background:none;border:none;padding:0 4px;text-decoration:underline;color:var(--red-dark);font-size:inherit}
 /* Green and red message bar (msg in app.js) keeps its colours; only the font and radius follow the system. */
 body.ds #msg{border-radius:9px;font-size:16px}
 /* Orders tabs ("Type it in" / "From a receipt") as a box with two tabs, not a toggle. [DESIGN v2, Dec 25 2026, D91]
@@ -107,13 +108,15 @@ async function sha256(file){const h=await crypto.subtle.digest("SHA-256",await f
 function scanPage(){
   openId=null;
   $("#app").innerHTML=I("Photograph a receipt, or upload a file. It is saved straight away and waits until its order details are entered.")+
+  `<div class="noprint" style="display:flex;justify-content:flex-end;margin-bottom:12px"><button id="htu">How to use</button></div>`+
   `<div class="card"><h2>Add a receipt</h2><p class="m">On a phone this opens the camera. On a computer it opens a file picker, or drag a file onto the box. JPG, PNG or PDF, up to 10 MB.</p>
    <div id="drop" class="drop"><p><button class="pri" id="pick">Take a photo or choose a file</button></p><p class="m">or drop a receipt here</p></div>
    <input type="file" id="rf" accept="image/jpeg,image/png,application/pdf" capture="environment" hidden>
    <p class="m" id="up" role="status"></p></div>
    <div class="card"><h2>Slack receipts</h2><p class="m">Checks the Slack connection. It sends nothing to the channel.</p>
    <p><button id="slk">Check Slack</button></p><p class="m" id="slkr" role="status"></p></div>
-   <div class="card"><h2>Waiting for details</h2><div id="held"><p class="m">Loading...</p></div></div><div id="rv"></div>`;
+   <div class="card" id="wait"><h2>Waiting for details</h2><div id="held"><p class="m">Loading...</p></div></div><div id="rv"></div>`;
+  $("#htu").onclick=scanTour;
   $("#pick").onclick=()=>$("#rf").click();
   $("#rf").onchange=()=>onFile();
   /* CHECK SLACK: asks the slack-status function for read-only checks and lists each one as OK or FIX, like the People page Setup check. */
@@ -128,6 +131,40 @@ function scanPage(){
   dz.ondragleave=()=>dz.classList.remove("over");
   dz.ondrop=e=>{e.preventDefault();dz.classList.remove("over");if($("#pick").disabled)return;const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)onFile(f)};
   heldList();
+}
+
+/* "How to use" tour [Dec 27 2026, D95]. The order form only exists once a receipt is open, so with none open the tour draws
+ * an empty example form (review(0): reads only), and removes it when the tour ends. The clear layer of tour() blocks every click. */
+let touring=false;
+async function scanTour(){
+  if(touring||$(".tour"))return;touring=true;
+  const example=!openId;
+  if(example)await review(0);
+  const peek=(sel,how)=>()=>{const el=$(sel);if(!el)return;const was=el.style.display;el.style.display=how;return()=>el.style.display=was};
+  const ex=example?"This is an empty example form; open a receipt to get the real one. ":"";
+  tour([
+    {el:".tabs",title:"Two ways to log an order",text:"This page reads a receipt for you. Type it in is for entering an order by hand."},
+    {el:"#drop",title:"Add a receipt",text:"Take a photo or choose a file (JPG, PNG or PDF, up to 10 MB). On a computer you can drag it onto this box. It is saved straight away."},
+    {el:"#slk",title:"Slack receipts",text:"Checks that the Slack connection works. It sends nothing to the channel."},
+    {el:"#wait",title:"Waiting for details",text:"Saved receipts wait here until their order is entered."},
+    {el:"[data-r]",title:"Open a receipt",text:"Enter details shows the receipt with the order form under it. Press it again to close."},
+    {el:"[data-d]",title:"Delete a receipt",text:"Removes a waiting receipt and its file. This cannot be undone.",roles:["admin"]},
+    {el:"#rdai",title:"Read with AI",text:ex+"Fills in the form from the receipt. Nothing is saved by this. Check every field yourself. If AI reading is off, this box says so and an admin can turn it on here."},
+    {el:"#sup",title:"Supplier",text:"Who you bought from. It is only picked for you on an exact name match, so check it. A new one? Choose “+ New supplier”."},
+    {el:"#snl",title:"New supplier name",text:"Appears when you choose “+ New supplier”. Type the name here.",before:peek("#snl","flex")},
+    {el:"#on2",title:"Order number",text:"Copy it from the receipt. If you leave it empty, the app makes one up."},
+    {el:"#od2",title:"Order date",text:"The date on the receipt."},
+    {el:"#si2",title:"Destination site",text:"Where the order is being delivered."},
+    {el:".li",title:"One box per item",text:"Each product on the receipt gets its own box."},
+    {el:".li .r-s",title:"Match the product",text:"Pick the matching product (SKU). Suggestions may appear above with a match percentage; only an exact match is picked for you."},
+    {el:".li .r-n",title:"A new product",text:"Appears when you choose “+ New SKU”. Give it a code, a description and a group.",roles:["admin"],before:peek(".li .r-n","grid")},
+    {el:".li .r-q",title:"Quantity",text:"How many units of this item."},
+    {el:".li .r-p",title:"Unit price",text:"The price of ONE unit, before tax and shipping."},
+    {el:"#addl",title:"Add a line",text:"Adds another item box. An empty box is ignored when you save."},
+    {el:"#shp,#tax,#fee",title:"Costs for the whole order",text:"Shipping and other fees are split across the items by value; type discounts as negative fees. Tax is worked out at 8.25% per line; the Tax box is only used to warn you if they differ."},
+    {el:"#rcv",title:"Has it arrived?",text:"Choose “Yes, received” and the arrival date to record the delivery at the same time. Otherwise leave “Not yet”."},
+    {el:"#sv2",title:"Save order",text:"Saves the order and takes the receipt off the waiting list."}],
+    ()=>{touring=false;if(example&&!openId)$("#rv").innerHTML=""});
 }
 
 /* UPLOAD: check type and size, skip if already saved, store the file, then create the receipts row as pending and held.
@@ -240,7 +277,7 @@ async function review(rid){
     <label>Destination site<select id="si2">${opt(S.sites,"site_id","name")}</select></label></div><p class="sugg" id="suph" style="display:none"></p></div>
   <div class="card"><h2>Items</h2><div id="lines"></div><p><button id="addl">+ Add a line</button></p></div>
   <div class="card"><h2>Costs for the whole order</h2><div class="g" data-enter="#sv2"><label>Shipping<input type="number" step="any" id="shp" value="0"></label><label>Tax<input type="number" step="any" id="tax" value="0"></label><label>Other fees (discounts as negative)<input type="number" step="any" id="fee" value="0"></label></div><p class="m">Split across the lines by value. Any leftover cent goes to the largest line, so the total matches the receipt.</p></div>
-  <div class="card"><h2>Has it been received?</h2><div class="bar" style="margin:0"><label class="rd"><input type="radio" name="rc" value="yes"> Yes, received</label><label class="rd"><input type="radio" name="rc" value="no" checked> Not yet</label><label>Arrival date<input type="date" id="ard" value="${today()}"></label></div></div>
+  <div class="card" id="rcv"><h2>Has it been received?</h2><div class="bar" style="margin:0"><label class="rd"><input type="radio" name="rc" value="yes"> Yes, received</label><label class="rd"><input type="radio" name="rc" value="no" checked> Not yet</label><label>Arrival date<input type="date" id="ard" value="${today()}"></label></div></div>
   <button class="pri" id="sv2">Save order</button>`);
 
   const linesEl=$("#lines");
@@ -335,7 +372,22 @@ async function review(rid){
     $("#suph").style.display="none";
     sw();document.querySelectorAll(".li").forEach(c=>c._apply&&c._apply())};
   sw();
-  $("#rv").scrollIntoView({behavior:"smooth"});
+  /* AI SWITCH [Dec 27 2026, D96]: say up front when AI reading is off. An admin gets a link that turns it on without leaving the
+     receipt; a purchaser is told to ask. The database already lets only admins change app_settings. If the setting cannot be
+     read, the button stays as it was and the reader itself refuses when off. */
+  (async()=>{
+    const st=await sb.from("app_settings").select("app_settings_id,ai_enabled").limit(1),a=st.data&&st.data[0];
+    if(st.error||!a||a.ai_enabled!==false||!$("#rdai"))return;
+    const usual=$("#rdm").textContent;
+    $("#rdai").disabled=true;
+    $("#rdm").innerHTML="AI reading is off. "+(role==="admin"?'<button type="button" class="lnk" id="aion">Turn on AI reading</button>':"Ask an admin to turn it on, or enter the order by hand.");
+    if(role==="admin")$("#aion").onclick=async()=>{
+      if(!await ask("Turn on AI reading?","Receipts can now be read with Read with AI. Each read costs money.",{safe:true,ok:"Turn on"}))return;
+      if(await D(sb.from("app_settings").update({ai_enabled:true}).eq("app_settings_id",a.app_settings_id),{},"AI reading could not be turned on.")){
+        $("#rdai").disabled=false;$("#rdm").textContent=usual;msg("AI reading is on.")}
+    };
+  })();
+  if(!touring)$("#rv").scrollIntoView({behavior:"smooth"});
 
   /* SAVE: create supplier and new SKUs -> merge lines with the same SKU -> split order costs to the cent (leftover cent to the largest line)
      -> insert order (linked to the receipt) -> insert lines (delete the order if that fails) -> insert deliveries when received

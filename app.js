@@ -390,13 +390,14 @@ async function bizTz(){
 /* ---------- Guided tour ("How to use") ---------- */
 /*
  * tour(steps) [Dec 27 2026]: walks the user through real things on the page, one box at a time, with an arrow to each.
- * WHY here: any page can use it by passing its own steps; Order history and Log order do.
+ * WHY here: any page can use it by passing its own steps; Order history, Log order and Scan receipt do.
+ * done (optional) runs when the tour ends.
  * A step = {el:"css selector" (may list several, they get one outline), title, text, before:function (optional, e.g. open a row),
  * roles:["admin"] (optional)}. A step whose element is not on screen is skipped (empty list, all orders closed).
  * The clear layer under the box blocks clicks, so the tour can never change data. Close or Escape ends it.
  * SOURCE: MDN getBoundingClientRect and scrollIntoView. Styles: .tour-* in style.css.
  */
-function tour(steps){
+function tour(steps,done){
   if($(".tour"))return;
   const list=steps.filter(s=>!s.roles||s.roles.includes(role));
   const from=document.activeElement;
@@ -414,12 +415,12 @@ function tour(steps){
     const L=Math.max(4,Math.min(...r.map(x=>x.left))-6),R=Math.min(vw-4,Math.max(...r.map(x=>x.right))+6),T=Math.min(...r.map(x=>x.top))-6,B=Math.max(...r.map(x=>x.bottom))+6;
     Object.assign(hole.style,{left:L+"px",top:T+"px",width:Math.max(0,R-L)+"px",height:Math.max(0,B-T)+"px"});
     const bw=box.offsetWidth,bh=box.offsetHeight,below=B+14+bh<=vh||T-14-bh<0;
-    const x=Math.max(12,Math.min((L+R)/2-bw/2,vw-bw-12)),y=below?Math.min(B+14,vh-bh-8):T-14-bh;
+    const x=Math.max(12,Math.min((L+R)/2-bw/2,vw-bw-12)),y=Math.max(8,Math.min(below?B+14:T-14-bh,vh-bh-8));   /* never off screen, so Next can always be pressed */
     Object.assign(box.style,{left:x+"px",top:y+"px"});
     box.classList.toggle("up",!below);
     arrow.style.left=Math.max(14,Math.min((L+R)/2-x-8,bw-30))+"px";
   };
-  const end=()=>{d.remove();restore();removeEventListener("resize",place);removeEventListener("scroll",place,true);document.removeEventListener("keydown",key,true);if(from&&from.focus)from.focus()};
+  const end=()=>{d.remove();restore();if(done)done();removeEventListener("resize",place);removeEventListener("scroll",place,true);document.removeEventListener("keydown",key,true);if(from&&from.focus)from.focus()};
   const show=()=>{
     const s=shown[i];restore();if(s.before)undo=s.before()||null;els=found(s);
     q(".tour-n").textContent="Step "+(i+1)+" of "+shown.length;
