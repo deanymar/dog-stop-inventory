@@ -28,6 +28,7 @@ Every page file has the same skeleton: `<main id="app">` (the page draws itself 
 |---|---|
 | Supabase URL and key | `config.js` |
 | Top bar, menu links, hamburger (phones), Tasks badge, profile menu | `app.js` (injected HTML at the top; `closeNav`, `#hb` handler, `fitNav()`; `NAV` list; `start()`) and the `header.compact` rules in `style.css` |
+| Main app link (Apps Script page) | `config.js` `MAIN_APP_URL`; added at the end of the menu in `app.js` `start()` for every role |
 | Lead-time alert messages and repeat reminders (every 3 days until closed) | `supabase/functions/send-alerts/index.ts` (`buildMessage`, `REMINDER_DAYS`); schedule in `supabase/cron/send_alerts_hourly.sql`; alert statuses in table `alert_status_lkp` (migration 009) |
 | Admin send time picker (top of the alerts card), alerts table, Send to Slack buttons | `index.html`: `draw()` alerts card template, `sendTimeLoad()`, `sendTimeSave()`; `sendHour` caches the saved hour and `hourOptions()` builds the choices (disabled until loaded) |
 | Hand-drawn line charts (Spend, Order units): label placement and edges | `index.html`: `line()` (`an()` anchors the first and last label inside the chart) |

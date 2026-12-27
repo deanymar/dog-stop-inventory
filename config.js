@@ -24,5 +24,8 @@ window.CONFIG = {
   /* IDLE_MINUTES [P5, Nov 25 2026]: automatic sign-out after this many minutes with no mouse, keyboard, touch or scroll activity.
    * WHY: a shared or unattended computer (a shop counter, a phone left on a desk) stays signed in for days by default. This is a
    * browser-side convenience layer; the real protection is still the database rules. Set 0 to turn it off. */
-  IDLE_MINUTES: 60
+  IDLE_MINUTES: 60,
+  /* MAIN_APP_URL [P9, Dec 27 2026]: the Google Apps Script web app that is the main page of the bigger app. Shown as "Main app"
+   * in the header menu on every page (app.js). It is an address, not a secret: anyone who has it can open the page, so keep access control inside that app. */
+  MAIN_APP_URL: "https://script.google.com/macros/s/AKfycbwcfOPNPrIBxcYKXiP99t0BGI1UzpeJ1qxRjG-fQoUBBzKkE3Y1ArnfQ1fmhUcakkdb/exec"
 };

@@ -12,6 +12,7 @@
 // Automated smoke QA: runs every page in a simulated browser (jsdom) against a MOCK Supabase.
 const fs=require('fs');const {JSDOM}=require('jsdom');
 const root=require('path').join(__dirname,'..')+'/'; // repo root, wherever it is cloned
+const CONFIG_MAIN_URL=(fs.readFileSync(root+'config.js','utf8').match(/MAIN_APP_URL:\s*"([^"]+)"/)||[])[1]; // read from config.js, so the test follows the real URL
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const rej=[];process.on('unhandledRejection',e=>rej.push(String(e&&e.message||e)));
 const MOCK=`(function(){var D=__DATA__;window.__DATA=D;var calls=window.__CALLS=[];
@@ -60,7 +61,7 @@ const PAGES=['index','log','scan','claude-api','history','tasks','sites','setup'
 for(const p of PAGES){await T('boot '+p,async()=>{const w=await page(p+'.html',{},p==='site'?'?s=test-room':'');
  ok(p+'.html draws content without errors',w.q('#app').textContent.length>20&&w.__errors.length===0,w.__errors.join('|'));
  const h=w.q('header');ok(p+': profile button is on the RIGHT (last item in the bar)',h.lastElementChild.id==='pwrap'&&w.q('#pwrap').style.display==='block');
- ok(p+': menu has 8 links (9 for admins) incl Orders and Request supplies, and no separate Scan receipt',[8,9].indexOf(w.qa('#nav a').length)>=0&&/Request supplies/.test(w.q('#nav').textContent)&&/Orders/.test(w.q('#nav').textContent)&&!/Scan receipt/.test(w.q('#nav').textContent))})}
+ ok(p+': menu has 9 links (10 for admins) incl Orders, Request supplies and Main app, and no separate Scan receipt',[9,10].indexOf(w.qa('#nav a').length)>=0&&/Main app/.test(w.q('#nav').textContent)&&/Request supplies/.test(w.q('#nav').textContent)&&/Orders/.test(w.q('#nav').textContent)&&!/Scan receipt/.test(w.q('#nav').textContent))})}
 await T('profile menu',async()=>{const w=await page('index.html');w.q('#pfb').click();const m=w.q('#pmenu');
  ok('profile menu opens with name, Account, Sign out',m.classList.contains('open')&&/Dean/.test(m.textContent)&&/Account/.test(m.textContent)&&/Sign out/.test(m.textContent));
  w.document.body.click();ok('menu closes on outside click',!m.classList.contains('open'));w.q('#pfb').click();w.key(w.document,'Escape');ok('menu closes on Escape',!m.classList.contains('open'));
@@ -82,7 +83,7 @@ await T('accounts',async()=>{
  const w2=await page('index.html',{__nosession:true});w2.set(w2.q('#em'),'Dean@Example.com');w2.set(w2.q('#pw'),'x');w2.q('#in').click();await sleep(40);ok('an email typed with @ is used as typed (lower-cased)',w2.calls().some(x=>x.op==='signIn'&&x.p.email==='dean@example.com'));
  ok('sign-in box says Username',/Username/.test(w2.q('#app').textContent));
  const w3=await page('index.html',{profiles:[{user_id:'u1',role:'admin',is_active:false}]});ok('a turned-off account is refused with a message',/turned off/.test(w3.msgText())&&!!w3.q('#in'));
- const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===9);
+ const w4=await page('index.html');ok('admin menu has People and Claude API',/People/.test(w4.q('#nav').textContent)&&/Claude API/.test(w4.q('#nav').textContent)&&w4.qa('#nav a').length===10);
  const w5=await page('index.html',{profiles:[{user_id:'u1',role:'purchaser',first_name:'P',last_name:'Q'}]});ok('purchaser menu has no People',!/People/.test(w5.q('#nav').textContent));
  ok('profile menu shows first and last name',/Dean Marko/.test(w4.q('#pmenu').textContent));
  const a=await page('account.html');ok('account page shows username, position, access and last sign-in',/dean/.test(a.q('#app').textContent)&&/Owner/.test(a.q('#app').textContent)&&/Admin/.test(a.q('#app').textContent)&&/Last sign-in/.test(a.q('#app').textContent));
@@ -757,6 +758,7 @@ await T('supply requests',async()=>{
  const st=await page('request.html',{profiles:[{user_id:'u1',role:'site_staff',first_name:'M',last_name:'L',is_active:true}]});await sleep(60);
  ok('site staff can open Request supplies',!!st.q('#rsend'));
  ok('site staff menu lists Request supplies first',/Request supplies/.test(st.q('#nav').textContent));
+ ok('site staff menu has the Main app link to the Apps Script page',[...st.document.querySelectorAll('#nav a')].some(x=>x.textContent==='Main app'&&x.getAttribute('href')===CONFIG_MAIN_URL));
  // Pending tasks: a supply request shows its site, items and note, and can be claimed once.
  const reqTask={task_id:5,task_type:'supply_request',reference:'Supply request #7',status:'open',supply_request_id:7,claimed_by:null,supply_requests:{request_id:7,site_id:1,needed_by:'2027-01-05',note:'Need before the weekend',supply_request_lines:[{sku_id:1,quantity:4},{sku_id:2,quantity:3}]}};
  const tk=await page('tasks.html',{pending_tasks:[reqTask]});await sleep(60);
