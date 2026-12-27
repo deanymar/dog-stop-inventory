@@ -791,5 +791,18 @@ await T('order history tour',async()=>{
  const s=await page('history.html',{profiles:[{user_id:'u1',role:'none'}]});s.q('#htu').click();
  ok('other roles do not get the close step',!!s.q('.tour')&&s.q('.tour-n').textContent==='Step 1 of 4');
 });
+await T('log order tour',async()=>{
+ const w=await page('log.html');w.q('#htu').click();
+ const title=()=>w.q('.tour-box h3').textContent,next=()=>w.q('.tour-next').click(),go=t=>{let n=0;while(title()!==t&&n++<20)next()};
+ ok('Log order: How to use opens a 15 step tour for admins',w.q('.tour-n').textContent==='Step 1 of 15',w.q('.tour-n').textContent);
+ go('Adding a new supplier');ok('the new supplier boxes show during their step',w.q('#ns').style.display==='grid');
+ next();ok('and hide again after it',w.q('#ns').style.display==='none');
+ go('Your lines');ok('an example line shows during the lines step',/Example product/.test(w.q('#ll').textContent));
+ next();ok('the example line is gone afterwards',w.q('#ll').textContent===''&&title()==='Save order');
+ next();ok('Done closes the tour and nothing was written',!w.q('.tour')&&!w.calls().some(c=>['insert','update','delete','upsert'].includes(c.op)));
+ w.q('#sv').click();await sleep(30);ok('the example line cannot be saved',!w.calls().some(c=>c.t==='orders'&&c.op==='insert'));
+ const p=await page('log.html',{profiles:[{user_id:'u1',role:'purchaser'}]});p.q('#htu').click();
+ ok('purchasers do not get the new product step',p.q('.tour-n').textContent==='Step 1 of 14');
+});
 let pass=0;for(const [n,c,x] of R){if(c)pass++;console.log((c?'PASS  ':'FAIL  ')+n+(c?'':'   <-- '+(x||'')))}
 console.log('\n'+pass+' / '+R.length+' passed');process.exit(pass===R.length?0:1)})(); // non-zero exit on any FAIL so CI (.github/workflows/qa.yml) goes red

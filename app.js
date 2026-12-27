@@ -390,18 +390,18 @@ async function bizTz(){
 /* ---------- Guided tour ("How to use") ---------- */
 /*
  * tour(steps) [Dec 27 2026]: walks the user through real things on the page, one box at a time, with an arrow to each.
- * WHY here: any page can use it by passing its own steps; only Order history does so far.
+ * WHY here: any page can use it by passing its own steps; Order history and Log order do.
  * A step = {el:"css selector" (may list several, they get one outline), title, text, before:function (optional, e.g. open a row),
  * roles:["admin"] (optional)}. A step whose element is not on screen is skipped (empty list, all orders closed).
  * The clear layer under the box blocks clicks, so the tour can never change data. Close or Escape ends it.
- * SOURCE: MDN getBoundingClientRect and scrollIntoView. Each page styles .tour-* itself.
+ * SOURCE: MDN getBoundingClientRect and scrollIntoView. Styles: .tour-* in style.css.
  */
 function tour(steps){
   if($(".tour"))return;
   const list=steps.filter(s=>!s.roles||s.roles.includes(role));
   const from=document.activeElement;
   /* A comma list outlines everything it matches; a single selector outlines only the first match. */
-  const found=s=>s.el.includes(",")?[...document.querySelectorAll(s.el)]:[$(s.el)].filter(Boolean);
+  const found=s=>(s.el.includes(",")?[...document.querySelectorAll(s.el)]:[$(s.el)].filter(Boolean)).map(e=>e.closest("label")||e);   /* a form field is outlined with its label */
   let undo=null;   /* puts back what the current step's before() changed */
   const restore=()=>{if(undo)undo();undo=null};
   const d=document.createElement("div");d.className="tour noprint";
@@ -425,7 +425,11 @@ function tour(steps){
     q(".tour-n").textContent="Step "+(i+1)+" of "+shown.length;
     q("h3").textContent=s.title;q(".tour-t").textContent=s.text;
     q(".tour-p").disabled=i===0;q(".tour-next").textContent=i===shown.length-1?"Done":"Next";
-    els[0].scrollIntoView({block:"center",inline:"center"});place();q(".tour-next").focus();
+    els[0].scrollIntoView({block:"center",inline:"center"});
+    /* If the note fits neither under nor over the outline, slide the page so the outline sits just below the top bar. */
+    const rs=els.map(e=>e.getBoundingClientRect()),top=Math.min(...rs.map(x=>x.top)),bottom=Math.max(...rs.map(x=>x.bottom));
+    if(bottom+22+box.offsetHeight>window.innerHeight&&top-22-box.offsetHeight<0){const h=$("header");window.scrollBy(0,top-(h?h.offsetHeight:0)-10)}
+    place();q(".tour-next").focus();
   };
   const key=e=>{
     if(e.key==="Escape"){e.stopPropagation();end()}
